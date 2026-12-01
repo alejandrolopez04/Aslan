@@ -1,4 +1,5 @@
 import { getJson, postJson, unwrap } from "./http";
+import { readOwned, writeOwned } from "./localStore";
 
 export type SubjectColor = "red" | "blue" | "green" | "amber" | "purple";
 export type SubjectIcon = "book" | "code" | "science" | "language" | "calculator";
@@ -92,8 +93,48 @@ function toSubject(subject: ApiSubject): Subject {
   };
 }
 
-// HU14, HU15, HU17 y HU18 aún no tienen endpoint: sus cambios solo viven en esta copia local.
+// HU14, HU15, HU17 y HU18 aún no tienen endpoint. Sus cambios se guardan en el navegador
+// y se aplican sobre lo que devuelve el API, para que no se pierdan al volver a consultar.
+type TopicEdit = Omit<TopicInput, "dueDate"> & { dueDate: string | null };
+type CatalogChanges = {
+  subjects: Record<string, Partial<SubjectInput & { archived: boolean }>>;
+  topics: Record<string, TopicEdit>;
+  deletedSubjects: string[];
+  deletedTopics: string[];
+};
+
+const CHANGES_KEY = "catalogo-cambios";
+const emptyChanges = (): CatalogChanges => ({ subjects: {}, topics: {}, deletedSubjects: [], deletedTopics: [] });
+
 let subjects: Subject[] = [];
+
+function loadChanges(): CatalogChanges {
+  return { ...emptyChanges(), ...readOwned<Partial<CatalogChanges>>(CHANGES_KEY, {}) };
+}
+
+function saveChanges(update: (changes: CatalogChanges) => void) {
+  const changes = loadChanges();
+  update(changes);
+  writeOwned(CHANGES_KEY, changes);
+}
+
+function applyChanges(fromApi: Subject[]): Subject[] {
+  const changes = loadChanges();
+  const deletedSubjects = new Set(changes.deletedSubjects);
+  const deletedTopics = new Set(changes.deletedTopics);
+  return fromApi
+    .filter((subject) => !deletedSubjects.has(subject.id))
+    .map((subject) => ({
+      ...subject,
+      ...changes.subjects[subject.id],
+      topics: subject.topics
+        .filter((topic) => !deletedTopics.has(topic.id))
+        .map((topic) => {
+          const edit = changes.topics[topic.id];
+          return edit ? { ...topic, ...edit, dueDate: edit.dueDate ?? undefined } : topic;
+        }),
+    }));
+}
 
 function findSubject(subjectId: string) {
   const subject = subjects.find((candidate) => candidate.id === subjectId);
@@ -138,7 +179,7 @@ function createSimplePdf(lines: string[]) {
 
 export const catalogGateway: CatalogGateway = {
   async listSubjects(_userId) {
-    subjects = unwrap(await getJson<ApiSubject[]>("/api/materias")).map(toSubject);
+    subjects = applyChanges(unwrap(await getJson<ApiSubject[]>("/api/materias")).map(toSubject));
     return structuredClone(subjects);
   },
   async createSubject(_userId, input, confirmDuplicate = false) {
@@ -152,15 +193,27 @@ export const catalogGateway: CatalogGateway = {
     return structuredClone(subject);
   },
   async updateSubject(subjectId, input) {
-    Object.assign(findSubject(subjectId), input);
-    return structuredClone(findSubject(subjectId));
+    const subject = findSubject(subjectId);
+    Object.assign(subject, input);
+    saveChanges((changes) => {
+      changes.subjects[subjectId] = { ...changes.subjects[subjectId], ...input };
+    });
+    return structuredClone(subject);
   },
   async setSubjectArchived(subjectId, archived) {
-    findSubject(subjectId).archived = archived;
-    return structuredClone(findSubject(subjectId));
+    const subject = findSubject(subjectId);
+    subject.archived = archived;
+    saveChanges((changes) => {
+      changes.subjects[subjectId] = { ...changes.subjects[subjectId], archived };
+    });
+    return structuredClone(subject);
   },
   async deleteSubject(subjectId) {
     subjects = subjects.filter((subject) => subject.id !== subjectId);
+    saveChanges((changes) => {
+      changes.deletedSubjects.push(subjectId);
+      delete changes.subjects[subjectId];
+    });
   },
   async createTopic(subjectId, input) {
     const topic = toTopic(unwrap(await postJson<ApiTopic>(`/api/materias/${subjectId}/temas`, {
@@ -177,11 +230,18 @@ export const catalogGateway: CatalogGateway = {
     const topic = findSubject(subjectId).topics.find((candidate) => candidate.id === topicId);
     if (!topic) throw new Error("TOPIC_NOT_FOUND");
     Object.assign(topic, input);
+    saveChanges((changes) => {
+      changes.topics[topicId] = { ...input, dueDate: input.dueDate ?? null };
+    });
     return structuredClone(topic);
   },
   async deleteTopic(subjectId, topicId) {
     const subject = findSubject(subjectId);
     subject.topics = subject.topics.filter((topic) => topic.id !== topicId);
+    saveChanges((changes) => {
+      changes.deletedTopics.push(topicId);
+      delete changes.topics[topicId];
+    });
   },
   async exportCatalog(items, format) {
     if (format === "json") {

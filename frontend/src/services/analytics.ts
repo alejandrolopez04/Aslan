@@ -1,5 +1,6 @@
 import type { Subject } from "./catalog";
 import type { WeeklyPlan } from "./planner";
+import { readOwned, writeOwned } from "./localStore";
 import type { SessionSummary } from "./study";
 
 export type ConcentrationPoint = { label: string; value: number };
@@ -51,13 +52,130 @@ export interface AnalyticsGateway {
   exportSummaries(summaries: ActivitySummary[], format: "pdf" | "csv" | "json"): Promise<Blob>;
 }
 
-const demoUsers = new Set(["usr_alejo"]);
-const recordedSessions = new Map<string, SessionSummary[]>();
+// HU32 aún no tiene endpoint: el tablero se calcula con las sesiones finalizadas,
+// que se guardan en el navegador por usuario.
+type RecordedSession = SessionSummary & { day: string };
+const SESSIONS_KEY = "sesiones-registradas";
+const WEEKDAY_LABELS = ["D", "L", "M", "X", "J", "V", "S"];
+
+function localKey(date: Date) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function dateFromKey(key: string) {
+  return new Date(`${key}T12:00:00`);
+}
 
 function dayKey(offset: number) {
   const date = new Date();
   date.setDate(date.getDate() + offset);
-  return date.toISOString().slice(0, 10);
+  return localKey(date);
+}
+
+function nextDayKey(key: string) {
+  const date = dateFromKey(key);
+  date.setDate(date.getDate() + 1);
+  return localKey(date);
+}
+
+function weekStartOffset() {
+  return -((new Date().getDay() + 6) % 7);
+}
+
+function loadSessions(): RecordedSession[] {
+  return readOwned<RecordedSession[]>(SESSIONS_KEY, []);
+}
+
+function average(values: number[]) {
+  return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
+}
+
+function concentrations(sessions: RecordedSession[]) {
+  return sessions
+    .map((session) => session.averageConcentration)
+    .filter((value): value is number => value !== null && value !== undefined);
+}
+
+function sessionsBetween(sessions: RecordedSession[], from: string, to: string) {
+  return sessions.filter((session) => session.day >= from && session.day <= to);
+}
+
+function streaks(sessions: RecordedSession[]) {
+  const days = new Set(sessions.map((session) => session.day));
+  let current = 0;
+  let offset = days.has(dayKey(0)) ? 0 : -1;
+  while (days.has(dayKey(offset))) {
+    current += 1;
+    offset -= 1;
+  }
+  let max = 0;
+  let run = 0;
+  let previous: string | null = null;
+  [...days].sort().forEach((day) => {
+    run = previous && nextDayKey(previous) === day ? run + 1 : 1;
+    max = Math.max(max, run);
+    previous = day;
+  });
+  return { current, max: Math.max(max, current) };
+}
+
+function insightFor(sessions: RecordedSession[]) {
+  const concentration = average(concentrations(sessions));
+  const pauses = sessions.reduce((sum, session) => sum + session.interruptions, 0);
+  if (pauses > sessions.length * 2) return "Las pausas frecuentes redujeron tu concentración.";
+  if (concentration !== null && concentration >= 75) return "Mantuviste una concentración alta y estable.";
+  if (concentration !== null && concentration < 60) return "Prueba bloques más cortos para sostener la concentración.";
+  return "Completaste tus bloques de estudio con un ritmo constante.";
+}
+
+function summaryOf(
+  id: string,
+  type: ActivitySummary["type"],
+  dateLabel: string,
+  periodStart: string,
+  periodEnd: string,
+  sessions: RecordedSession[],
+): ActivitySummary {
+  return {
+    id,
+    type,
+    dateLabel,
+    periodStart,
+    periodEnd,
+    minutes: sessions.reduce((sum, session) => sum + session.elapsedMinutes, 0),
+    sessions: sessions.length,
+    concentration: average(concentrations(sessions)) ?? 0,
+    completedTopics: 0,
+    insight: insightFor(sessions),
+  };
+}
+
+function dailyLabel(offset: number, key: string) {
+  if (offset === 0) return "Hoy";
+  if (offset === -1) return "Ayer";
+  return dateFromKey(key).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "short" });
+}
+
+function buildSummaries(sessions: RecordedSession[]): ActivitySummary[] {
+  const daily: ActivitySummary[] = [];
+  for (let offset = 0; offset > -7; offset -= 1) {
+    const key = dayKey(offset);
+    const daySessions = sessionsBetween(sessions, key, key);
+    if (daySessions.length) daily.push(summaryOf(`daily_${key}`, "daily", dailyLabel(offset, key), key, key, daySessions));
+  }
+  const thisWeekStart = dayKey(weekStartOffset());
+  const lastWeekStart = dayKey(weekStartOffset() - 7);
+  const lastWeekEnd = dayKey(weekStartOffset() - 1);
+  const weekly = [
+    { id: `weekly_${thisWeekStart}`, label: "Esta semana", from: thisWeekStart, to: dayKey(0) },
+    { id: `weekly_${lastWeekStart}`, label: "Semana anterior", from: lastWeekStart, to: lastWeekEnd },
+  ]
+    .map((week) => ({ week, items: sessionsBetween(sessions, week.from, week.to) }))
+    .filter(({ items }) => items.length)
+    .map(({ week, items }) => summaryOf(week.id, "weekly", week.label, week.from, week.to, items));
+  return [...daily, ...weekly];
 }
 
 function escapePdfText(value: string) {
@@ -105,126 +223,49 @@ function subjectMetrics(subjects: Subject[] | undefined): SubjectProgressMetric[
   });
 }
 
-function demoSummaries(): ActivitySummary[] {
-  return [
-    {
-      id: "daily_today",
-      type: "daily",
-      dateLabel: "Hoy",
-      periodStart: dayKey(0),
-      periodEnd: dayKey(0),
-      minutes: 75,
-      sessions: 3,
-      concentration: 82,
-      completedTopics: 1,
-      insight: "Tu mejor bloque fue durante la tarde, con concentración estable.",
-    },
-    {
-      id: "daily_yesterday",
-      type: "daily",
-      dateLabel: "Ayer",
-      periodStart: dayKey(-1),
-      periodEnd: dayKey(-1),
-      minutes: 50,
-      sessions: 2,
-      concentration: 74,
-      completedTopics: 0,
-      insight: "Las pausas frecuentes redujeron ligeramente tu concentración.",
-    },
-    {
-      id: "daily_3",
-      type: "daily",
-      dateLabel: "Hace 3 días",
-      periodStart: dayKey(-3),
-      periodEnd: dayKey(-3),
-      minutes: 90,
-      sessions: 3,
-      concentration: 79,
-      completedTopics: 2,
-      insight: "Completaste todos los bloques planificados para el día.",
-    },
-    {
-      id: "weekly_current",
-      type: "weekly",
-      dateLabel: "Esta semana",
-      periodStart: dayKey(-6),
-      periodEnd: dayKey(0),
-      minutes: 315,
-      sessions: 11,
-      concentration: 78,
-      completedTopics: 4,
-      insight: "Aumentaste 8% tu tiempo efectivo respecto a la semana anterior.",
-    },
-    {
-      id: "weekly_previous",
-      type: "weekly",
-      dateLabel: "Semana anterior",
-      periodStart: dayKey(-13),
-      periodEnd: dayKey(-7),
-      minutes: 290,
-      sessions: 10,
-      concentration: 73,
-      completedTopics: 3,
-      insight: "Los bloques de 25 minutos produjeron los resultados más constantes.",
-    },
-  ];
-}
-
 function toCsv(rows: string[][]) {
   return rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\n");
 }
 
 export const analyticsGateway: AnalyticsGateway = {
-  async getDashboard(userId, subjects, plan) {
-    const userSessions = recordedSessions.get(userId) ?? [];
-    const hasActivity = demoUsers.has(userId) || userSessions.length > 0;
-    const baseWeekly = [68, 72, 70, 78, 75, 81, 84];
-    const baseMonthly = [64, 69, 72, 71, 76, 78, 82, 80];
-    const latest = userSessions.at(-1)?.averageConcentration;
-    if (latest !== null && latest !== undefined) baseWeekly[baseWeekly.length - 1] = latest;
-    const summaries = hasActivity ? demoSummaries() : [];
-    if (userSessions.length) {
-      const minutes = userSessions.reduce((sum, session) => sum + session.elapsedMinutes, 0);
-      summaries.unshift({
-        id: `daily_recorded_${userSessions.length}`,
-        type: "daily",
-        dateLabel: "Actividad reciente",
-        periodStart: dayKey(0),
-        periodEnd: dayKey(0),
-        minutes,
-        sessions: userSessions.length,
-        concentration: Math.round(userSessions.reduce((sum, session) => sum + (session.averageConcentration ?? 0), 0) / userSessions.length),
-        completedTopics: 0,
-        insight: "Esta actividad acaba de incorporarse a tu modelo de rendimiento.",
-      });
-    }
-    const planSessions = Array.isArray(plan?.sessions) ? plan.sessions : null;
-    const plannedSessions = planSessions?.length ?? (hasActivity ? 12 : 0);
-    const completedSessions = planSessions?.filter((session) => session.status === "Realizada").length ?? (hasActivity ? 9 : 0);
+  async getDashboard(_userId, subjects, plan) {
+    const sessions = loadSessions();
+    const weekly = Array.from({ length: 7 }, (_, index) => dayKey(index - 6))
+      .map((key) => ({
+        label: WEEKDAY_LABELS[dateFromKey(key).getDay()],
+        value: average(concentrations(sessionsBetween(sessions, key, key))),
+      }))
+      .filter((point): point is ConcentrationPoint => point.value !== null);
+    const monthly = Array.from({ length: 4 }, (_, index) => {
+      const end = -7 * (3 - index);
+      return {
+        label: `S${index + 1}`,
+        value: average(concentrations(sessionsBetween(sessions, dayKey(end - 6), dayKey(end)))),
+      };
+    }).filter((point): point is ConcentrationPoint => point.value !== null);
+    const { current, max } = streaks(sessions);
+    const planSessions = Array.isArray(plan?.sessions) ? plan.sessions : [];
     return {
-      hasActivity,
-      concentrationWeekly: hasActivity ? baseWeekly.map((value, index) => ({ label: ["L", "M", "X", "J", "V", "S", "D"][index], value })) : [],
-      concentrationMonthly: hasActivity ? baseMonthly.map((value, index) => ({ label: `S${index + 1}`, value })) : [],
+      hasActivity: sessions.length > 0,
+      concentrationWeekly: weekly,
+      concentrationMonthly: monthly,
       subjects: subjectMetrics(subjects),
-      plannedSessions,
-      completedSessions,
-      streakCurrent: hasActivity ? 6 + (userSessions.length ? 1 : 0) : 0,
-      streakMax: hasActivity ? Math.max(9, 6 + userSessions.length) : 0,
-      totalMinutesThisWeek: hasActivity ? 315 + userSessions.reduce((sum, session) => sum + session.elapsedMinutes, 0) : 0,
-      activityDays: hasActivity ? [
-        { date: dayKey(-6), hadActivity: true, minutes: 40 },
-        { date: dayKey(-5), hadActivity: true, minutes: 50 },
-        { date: dayKey(-4), hadActivity: false, minutes: 0 },
-        { date: dayKey(-3), hadActivity: true, minutes: 90 },
-        { date: dayKey(-2), hadActivity: true, minutes: 60 },
-        { date: dayKey(-1), hadActivity: true, minutes: 50 },
-        { date: dayKey(0), hadActivity: true, minutes: 75 },
-      ] : [{ date: dayKey(0), hadActivity: false, minutes: 0 }],
-      summaries,
+      plannedSessions: planSessions.length,
+      completedSessions: planSessions.filter((session) => session.status === "Realizada").length,
+      streakCurrent: current,
+      streakMax: max,
+      totalMinutesThisWeek: sessionsBetween(sessions, dayKey(weekStartOffset()), dayKey(0))
+        .reduce((sum, session) => sum + session.elapsedMinutes, 0),
+      activityDays: Array.from({ length: 7 }, (_, index) => {
+        const key = dayKey(index - 6);
+        const minutes = sessionsBetween(sessions, key, key).reduce((sum, session) => sum + session.elapsedMinutes, 0);
+        return { date: key, hadActivity: minutes > 0 || sessions.some((session) => session.day === key), minutes };
+      }),
+      summaries: buildSummaries(sessions),
     };
   },
-  async recordSession(userId, summary) {
-    recordedSessions.set(userId, [...(recordedSessions.get(userId) ?? []), summary]);
+  async recordSession(_userId, summary) {
+    writeOwned(SESSIONS_KEY, [...loadSessions(), { ...summary, day: dayKey(0) }]);
   },
   async exportDashboard(data, format) {
     if (format === "json") return new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
