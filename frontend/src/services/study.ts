@@ -1,4 +1,5 @@
 import { getJson, patchJson, postJson, putJson, unwrap } from "./http";
+import { readOwned, writeOwned } from "./localStore";
 
 export type StudySettings = {
   pomodoroMinutes: number;
@@ -141,6 +142,8 @@ function toSession(api: ApiSession, previous: Pick<StudySession, "subject" | "to
   };
 }
 
+const PAUSES_KEY = "pausas";
+
 export const studyGateway: StudyGateway = {
   async getSettings() {
     return toSettings(unwrap(await getJson<ApiSettings>("/api/configuracion-pomodoro")));
@@ -181,12 +184,15 @@ export const studyGateway: StudyGateway = {
     return toSession(api, session);
   },
 
-  // HU08 (registrar pausa) aún no tiene endpoint.
-  async saveInterruption(_sessionId, reason) {
-    return {
+  // HU08 (registrar pausa) aún no tiene endpoint: las pausas se guardan en el navegador por sesión.
+  async saveInterruption(sessionId, reason) {
+    const pause = {
       reason: reason?.trim() || "Sin motivo especificado",
       createdAt: Date.now(),
     };
+    const pauses = readOwned<Record<string, typeof pause[]>>(PAUSES_KEY, {});
+    writeOwned(PAUSES_KEY, { ...pauses, [sessionId]: [...(pauses[sessionId] ?? []), pause] });
+    return pause;
   },
 
   async finishSession(session, elapsedSeconds, saveProgress) {

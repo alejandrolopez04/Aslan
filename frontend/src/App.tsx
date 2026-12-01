@@ -48,6 +48,7 @@ import {
   type WeeklyPlan,
 } from "./services/planner"
 import { reviewGateway, type Review } from "./services/reviews"
+import { setStorageOwner } from "./services/localStore"
 import {
   analyticsGateway,
   type ActivitySummary,
@@ -518,6 +519,7 @@ function RegisterScreen({
           <Field
             id="name"
             label="Nombre completo"
+            placeholder=""
             value={name}
             onChange={setName}
             autoComplete="name"
@@ -2229,6 +2231,12 @@ function topicDuePresentation(topic: Topic) {
   const today = new Date()
   today.setHours(12, 0, 0, 0)
   const days = Math.round((dueDate.getTime() - today.getTime()) / 86_400_000)
+  if (topic.status === "Completado") {
+    return {
+      label: dueDate.toLocaleDateString("es", { day: "numeric", month: "short" }),
+      tone: "none",
+    }
+  }
   if (days < 0) return { label: "Vencido", tone: "overdue" }
   if (days === 0) return { label: "Hoy", tone: "today" }
   if (days === 1) return { label: "Mañana", tone: "tomorrow" }
@@ -2768,13 +2776,11 @@ function ConfirmDeleteDialog({
             historial.
           </div>
         )}
-        {kind === "topic" && scheduledReviews > 0 && (
+        {scheduledReviews > 0 && (
           <div className="delete-warning">
-            Se cancelarán {scheduledReviews}{" "}
             {scheduledReviews === 1
-              ? "repaso programado"
-              : "repasos programados"}
-            .
+              ? "Se cancelará 1 repaso programado."
+              : `Se cancelarán ${scheduledReviews} repasos programados.`}
           </div>
         )}
         <div className="dialog-actions">
@@ -2948,8 +2954,10 @@ function SubjectsScreen({
   subjects,
   selectedId,
   onSelect,
+  reviews,
   onRefresh,
   onTopicCompleted,
+  onTopicsDeleted,
   onBack,
   onHome,
   onReviews,
@@ -2964,8 +2972,10 @@ function SubjectsScreen({
   subjects: Subject[]
   selectedId: string | null
   onSelect: (id: string | null) => void
+  reviews: Review[]
   onRefresh: () => void
   onTopicCompleted: (subject: Subject, topic: Topic) => void
+  onTopicsDeleted: (topicIds: string[]) => Promise<void>
   onBack: () => void
   onHome: () => void
   onReviews: () => void
@@ -3014,6 +3024,13 @@ function SubjectsScreen({
     return () =>
       document.removeEventListener("pointerdown", closeMenusOnOutsideClick)
   }, [subjectMenuOpen, topicMenuOpen])
+
+  function pendingReviewsFor(topicIds: string[]) {
+    return reviews.filter(
+      (review) =>
+        review.status !== "Completado" && topicIds.includes(review.topicId),
+    ).length
+  }
 
   async function refreshed(closeEditors = true) {
     await onRefresh()
@@ -3534,9 +3551,13 @@ function SubjectsScreen({
           kind="subject"
           name={deleteSubject.name}
           topicCount={deleteSubject.topics.length}
+          scheduledReviews={pendingReviewsFor(
+            deleteSubject.topics.map((topic) => topic.id),
+          )}
           onCancel={() => setDeleteSubject(null)}
           onConfirm={async () => {
             await catalogGateway.deleteSubject(deleteSubject.id)
+            await onTopicsDeleted(deleteSubject.topics.map((topic) => topic.id))
             setDeleteSubject(null)
             onSelect(null)
             refreshed(false)
@@ -3547,10 +3568,11 @@ function SubjectsScreen({
         <ConfirmDeleteDialog
           kind="topic"
           name={deleteTopic.name}
-          scheduledReviews={deleteTopic.scheduledReviews}
+          scheduledReviews={pendingReviewsFor([deleteTopic.id])}
           onCancel={() => setDeleteTopic(null)}
           onConfirm={async () => {
             await catalogGateway.deleteTopic(selected.id, deleteTopic.id)
+            await onTopicsDeleted([deleteTopic.id])
             setDeleteTopic(null)
             refreshed(false)
           }}
@@ -3692,26 +3714,28 @@ function ReviewsScreen({
       review.status !== "Completado" &&
       review.dueDate < today,
   )
+  type TopicOption = { id: string; name: string; subjectName: string }
   const topicOptions = Array.from(
-    new Map(
-      subjects
-        .flatMap((subject) =>
-          subject.topics.map((topic) => [
+    new Map<string, TopicOption>([
+      ...subjects.flatMap((subject) =>
+        subject.topics.map(
+          (topic): [string, TopicOption] => [
             topic.id,
-            { ...topic, subjectName: subject.name },
-          ]),
-        )
-        .concat(
-          reviews.map((review) => [
-            review.topicId,
-            {
-              id: review.topicId,
-              name: review.topicName,
-              subjectName: review.subjectName,
-            },
-          ]),
+            { id: topic.id, name: topic.name, subjectName: subject.name },
+          ],
         ),
-    ).values(),
+      ),
+      ...reviews.map(
+        (review): [string, TopicOption] => [
+          review.topicId,
+          {
+            id: review.topicId,
+            name: review.topicName,
+            subjectName: review.subjectName,
+          },
+        ],
+      ),
+    ]).values(),
   )
   const average = history.length
     ? Math.round(
@@ -4188,14 +4212,23 @@ function ReprogramDialog({
       )
       return
     }
-    const conflict = sessions.some(
+    const toMinutes = (value: string) => {
+      const [hours, minutes] = value.split(":").map(Number)
+      return hours * 60 + minutes
+    }
+    const start = toMinutes(normalizedTime)
+    const end = start + session.duration
+    const conflict = sessions.find(
       (item) =>
         item.id !== session.id &&
         item.date === date &&
-        item.time === normalizedTime,
+        toMinutes(item.time) < end &&
+        start < toMinutes(item.time) + item.duration,
     )
     if (conflict) {
-      setError("Este horario ya está ocupado por otra sesión del plan.")
+      setError(
+        `Este horario se cruza con ${conflict.topicName} (${conflict.time}, ${conflict.duration} min). Elige otro horario.`,
+      )
       return
     }
     onSave(date, normalizedTime)
@@ -5778,6 +5811,33 @@ export default function App() {
   const [contextToastShown, setContextToastShown] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
 
+  const [planLoaded, setPlanLoaded] = useState(false)
+
+  function startSession(loggedUser: User) {
+    setStorageOwner(loggedUser.id)
+    setUser(loggedUser)
+    setRoute("home")
+  }
+
+  async function changePlan(plan: WeeklyPlan | null) {
+    if (plan) await plannerGateway.save(plan)
+    else await plannerGateway.clear()
+    setWeeklyPlan(plan)
+  }
+
+  async function handleTopicsDeleted(topicIds: string[]) {
+    await reviewGateway.cancelPending(topicIds)
+    await refreshReviews()
+    if (weeklyPlan) {
+      const sessions = weeklyPlan.sessions.filter(
+        (session) =>
+          session.status === "Realizada" || !topicIds.includes(session.topicId),
+      )
+      if (sessions.length !== weeklyPlan.sessions.length)
+        await changePlan({ ...weeklyPlan, sessions })
+    }
+  }
+
   async function refreshCatalog() {
     if (!user) return
     setSubjects(await catalogGateway.listSubjects(user.id))
@@ -5829,6 +5889,15 @@ export default function App() {
   useEffect(() => {
     if (user) reviewGateway.list(user.id).then(setReviews)
     else setReviews([])
+  }, [user])
+
+  useEffect(() => {
+    setPlanLoaded(false)
+    if (!user) return
+    plannerGateway.load().then((saved) => {
+      setWeeklyPlan(saved)
+      setPlanLoaded(true)
+    })
   }, [user])
 
   useEffect(() => {
@@ -5909,16 +5978,24 @@ export default function App() {
   }, [dueNotificationShown, reviewNotifications, reviews])
 
   useEffect(() => {
-    if (!user || weeklyPlan || new Date().getDay() !== 1 || !subjects.length)
+    if (
+      !user ||
+      !planLoaded ||
+      weeklyPlan ||
+      !subjects.length ||
+      !plannerGateway.shouldAutoGenerate()
+    )
       return
+    plannerGateway.markAutoGenerated()
     plannerGateway
       .generate(subjects, settings.pomodoroMinutes, reviews)
       .then((generated) => {
-        if (generated) setWeeklyPlan(generated)
+        if (generated) changePlan(generated)
       })
-  }, [reviews, settings.pomodoroMinutes, subjects, user, weeklyPlan])
+  }, [planLoaded, reviews, settings.pomodoroMinutes, subjects, user, weeklyPlan])
 
   async function scheduleTopicReview(subject: Subject, topic: Topic) {
+    if (await reviewGateway.hasHistory(topic.id)) return
     const review = await reviewGateway.scheduleInitial({
       subjectId: subject.id,
       subjectName: subject.name,
@@ -5980,6 +6057,7 @@ export default function App() {
   }
 
   function resetSession() {
+    setStorageOwner(null)
     setUser(null)
     setActiveSession(null)
     setSummary(null)
@@ -6002,19 +6080,13 @@ export default function App() {
     <>
       {route === "login" && (
         <LoginScreen
-          onLogin={(loggedUser) => {
-            setUser(loggedUser)
-            setRoute("home")
-          }}
+          onLogin={startSession}
           onRegister={() => navigate("register")}
         />
       )}
       {route === "register" && (
         <RegisterScreen
-          onLogin={(registeredUser) => {
-            setUser(registeredUser)
-            setRoute("home")
-          }}
+          onLogin={startSession}
           onLoginScreen={() => navigate("login")}
         />
       )}
@@ -6057,8 +6129,10 @@ export default function App() {
           subjects={subjects}
           selectedId={selectedSubjectId}
           onSelect={setSelectedSubjectId}
+          reviews={reviews}
           onRefresh={refreshCatalog}
           onTopicCompleted={scheduleTopicReview}
+          onTopicsDeleted={handleTopicsDeleted}
           onBack={() => {
             setSelectedSubjectId(null)
             goBack()
@@ -6123,7 +6197,7 @@ export default function App() {
           reviews={reviews}
           settings={settings}
           plan={weeklyPlan}
-          onPlanChange={setWeeklyPlan}
+          onPlanChange={changePlan}
           onHome={() => navigate("home")}
           onSubjects={() => navigate("subjects")}
           onReviews={() => navigate("reviews")}
@@ -6161,7 +6235,7 @@ export default function App() {
           topicNotes={
             subjects
               .flatMap((subject) => subject.topics)
-              .find((topic) => topic.name === activeSession.topic)?.notes
+              .find((topic) => topic.id === activeSession.topicId)?.notes
           }
           onHome={() => navigate("home")}
           onSubjects={() => navigate("subjects")}
