@@ -1,0 +1,70 @@
+package co.edu.udea.aslan.materias.aplicacion;
+
+import co.edu.udea.aslan.materias.dominio.EstadoTema;
+import co.edu.udea.aslan.materias.dominio.IMateriaRepositorio;
+import co.edu.udea.aslan.materias.dominio.Materia;
+import co.edu.udea.aslan.materias.dominio.MateriaNoEncontradaException;
+import co.edu.udea.aslan.materias.dominio.Tema;
+import co.edu.udea.aslan.materias.dominio.TemaNoEncontradoException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+@Service
+public class ServicioTemas implements IConsultaTemas {
+
+    private final IMateriaRepositorio materias;
+
+    public ServicioTemas(IMateriaRepositorio materias) {
+        this.materias = materias;
+    }
+
+    @Transactional
+    public Tema crearTema(UUID estudianteId, UUID materiaId, DatosTema datos) {
+        Materia materia = materias.buscarPorId(materiaId)
+                .filter(candidata -> candidata.perteneceA(estudianteId))
+                .orElseThrow(MateriaNoEncontradaException::new);
+        Tema tema = Tema.nuevo(datos.nombre(), datos.estado(), datos.prioridad(), datos.fechaLimite(), datos.notas());
+        materia.agregarTema(tema);
+        materias.guardar(materia);
+        return tema;
+    }
+
+    @Transactional
+    public Tema editarTema(UUID estudianteId, UUID temaId, DatosTema datos) {
+        return modificarTema(estudianteId, temaId, tema -> tema.actualizar(datos.nombre(), datos.estado(),
+                datos.prioridad(), datos.fechaLimite(), datos.notas()));
+    }
+
+    @Transactional
+    public Tema cambiarEstadoTema(UUID estudianteId, UUID temaId, EstadoTema estado) {
+        return modificarTema(estudianteId, temaId, tema -> tema.cambiarEstado(estado));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<TemaConsultado> buscarTema(UUID estudianteId, UUID materiaId, UUID temaId) {
+        return materias.buscarPorId(materiaId)
+                .filter(materia -> materia.perteneceA(estudianteId))
+                .flatMap(materia -> materia.buscarTema(temaId).map(tema -> new TemaConsultado(
+                        materia.getId(), materia.getNombre(), tema.getId(), tema.getNombre(),
+                        tema.getPrioridad().name())));
+    }
+
+    private Tema modificarTema(UUID estudianteId, UUID temaId, Consumer<Tema> cambio) {
+        Materia materia = buscarMateriaDelTema(estudianteId, temaId);
+        Tema tema = materia.tema(temaId);
+        cambio.accept(tema);
+        materias.guardar(materia);
+        return tema;
+    }
+
+    private Materia buscarMateriaDelTema(UUID estudianteId, UUID temaId) {
+        return materias.buscarPorTema(temaId)
+                .filter(materia -> materia.perteneceA(estudianteId))
+                .orElseThrow(TemaNoEncontradoException::new);
+    }
+}

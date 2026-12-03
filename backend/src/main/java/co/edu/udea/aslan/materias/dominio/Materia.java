@@ -50,6 +50,10 @@ public class Materia {
         return temas.stream().filter(tema -> tema.getId().equals(temaId)).findFirst();
     }
 
+    public Tema tema(UUID temaId) {
+        return buscarTema(temaId).orElseThrow(TemaNoEncontradoException::new);
+    }
+
     public UUID getId() {
         return id;
     }
