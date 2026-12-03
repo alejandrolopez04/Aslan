@@ -31,7 +31,7 @@ class ActualizadorRachaTest {
                 Clock.system(ZoneId.of("America/Bogota")));
 
         actualizador.alFinalizarSesion(new RegistroSesion(UUID.randomUUID(), estudiante, UUID.randomUUID(),
-                UUID.randomUUID(), null, Instant.parse("2026-11-06T02:00:00Z"), 25, 1, true));
+                UUID.randomUUID(), null, Instant.parse("2026-11-06T02:00:00Z"), 25, 1, true, 0));
 
         ArgumentCaptor<RachaEstudio> racha = ArgumentCaptor.forClass(RachaEstudio.class);
         verify(rachas).guardar(racha.capture());

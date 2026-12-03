@@ -9,6 +9,9 @@ import co.edu.udea.aslan.sesiones.dominio.ConfirmacionRequeridaException;
 import co.edu.udea.aslan.sesiones.dominio.EstadoSesion;
 import co.edu.udea.aslan.sesiones.dominio.IObservadorSesion;
 import co.edu.udea.aslan.sesiones.dominio.ISesionEstudioRepositorio;
+import co.edu.udea.aslan.sesiones.dominio.MotivoPausa;
+import co.edu.udea.aslan.sesiones.dominio.Pausa;
+import co.edu.udea.aslan.sesiones.dominio.PomodoroInactivoException;
 import co.edu.udea.aslan.sesiones.dominio.RegistroSesion;
 import co.edu.udea.aslan.sesiones.dominio.SeleccionIncompletaException;
 import co.edu.udea.aslan.sesiones.dominio.SesionEnCursoException;
@@ -208,6 +211,31 @@ class ServicioSesionEstudioTest {
 
             assertThat(sesion.getEstado()).isEqualTo(EstadoSesion.FINALIZADA);
             verify(observador).alFinalizarSesion(sesion.getRegistro().orElseThrow());
+        }
+    }
+
+    @Nested
+    class HU08RegistrarPausa {
+
+        @Test
+        void guardaLaPausaAsociadaALaSesion() {
+            SesionEstudio sesion = prepararSesionGuardada();
+            sesion.iniciarCiclo();
+
+            Pausa pausa = servicio.registrarPausa(estudiante, sesion.getId(), MotivoPausa.LLAMADA_O_MENSAJE, null);
+
+            assertThat(pausa.fecha()).isEqualTo(AHORA);
+            assertThat(sesion.getPausas()).containsExactly(pausa);
+            verify(sesiones).guardar(sesion);
+        }
+
+        @Test
+        void sinPomodoroActivoRechazaLaPausa() {
+            SesionEstudio sesion = prepararSesionGuardada();
+
+            assertThatThrownBy(() -> servicio.registrarPausa(estudiante, sesion.getId(), null, "Ruido"))
+                    .isInstanceOf(PomodoroInactivoException.class);
+            verify(sesiones, never()).guardar(any());
         }
     }
 
