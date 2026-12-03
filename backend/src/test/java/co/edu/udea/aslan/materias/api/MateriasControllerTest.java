@@ -193,6 +193,15 @@ class MateriasControllerTest {
     }
 
     @Test
+    void idConFormatoInvalidoDevuelve400() throws Exception {
+        mockMvc.perform(patch("/api/materias/no-es-un-uuid/archivar").header("Authorization", TOKEN))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("DATOS_INVALIDOS"))
+                .andExpect(jsonPath("$.mensaje").value("Los datos enviados no son válidos."));
+        verifyNoInteractions(servicio);
+    }
+
+    @Test
     void sinTokenValidoDevuelve401() throws Exception {
         mockMvc.perform(get("/api/materias").header("Authorization", "Bearer cerrado"))
                 .andExpect(status().isUnauthorized())

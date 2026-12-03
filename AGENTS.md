@@ -89,7 +89,8 @@ Cada módulo tiene cuatro paquetes:
 
 - El esquema **solo** cambia con migraciones Flyway nuevas: `V10__descripcion.sql`, `V11__…`. **Nunca edites una migración que ya existe.**
 - Ids `UUID`, fechas con zona en `TIMESTAMPTZ`.
-- `application.yml` tiene `ddl-auto: update` (deuda técnica 7.2-F); el objetivo es `validate`. No dependas de que Hibernate cree tablas.
+- `application.yml` tiene `ddl-auto: validate`: Hibernate no crea ni altera tablas, y el backend no arranca si una entidad no coincide con las migraciones.
+- `ASLAN_JWT_SECRETO` no tiene valor por defecto en `application.yml`. El secreto de desarrollo está solo en `src/test/resources/config/application.yml` y en `docker-compose.yml`.
 
 ## 5. Arquitectura del frontend
 
@@ -99,7 +100,7 @@ Cada módulo tiene cuatro paquetes:
 - **El front está en inglés y el API en español.** Los gateways traducen: `Subject`/`materia`, `Topic`/`tema`, `"En progreso"`/`EN_PROGRESO`, etc. No cambies los nombres del front para que coincidan con el API.
 - **Sin persistencia local:** todas las HU del v1 y v2 guardan sus datos en el backend. Las pantallas del v3 usan datos simulados; cuando se implementen, su gateway debe llamar al API (no vuelvas a guardar datos de HU en `localStorage`).
 - Cuidado con los apóstrofes en strings de JSX (usa comillas dobles) y con cerrar bien las etiquetas: un error ahí rompe el build.
-- `vite.config.ts` importa `frontend/.figma/make/site.json`, que no está versionado; si no existe, el front no compila (ver `README.md`).
+- `vite.config.ts` importa `frontend/.figma/make/site.json` (título y metadatos del sitio). Es el único archivo de `frontend/.figma/` que está versionado; no lo borres o el front no compila.
 
 ## 6. Convenciones
 
@@ -128,7 +129,7 @@ Comunicación entre módulos: `materias` publica `EventoTemaCompletado` (crea el
 
 **Release v3 o posterior (no implementar sin que se pida):** HU10–HU12 (monitoreo y ajuste con IA), HU20, HU21, HU25, HU26, HU28, HU29, HU31, HU33–HU38. Sus pantallas existen en el front con datos simulados.
 
-**Deuda técnica conocida:** `ddl-auto: update` (debería ser `validate`); `ServicioAutenticacion` hace demasiadas tareas (separar el registro); falta un índice único para evitar dos sesiones de estudio abiertas a la vez; `frontend/.figma/` no está versionado; `Materia`, `PlanSemanal` y `SesionEstudio` superan los 10 métodos públicos (agregados con muchas reglas: evaluar extraer objetos de valor).
+**Deuda técnica conocida:** `ServicioAutenticacion` hace demasiadas tareas (separar el registro); falta un índice único para evitar dos sesiones de estudio abiertas a la vez; `Materia`, `PlanSemanal` y `SesionEstudio` superan los 10 métodos públicos (agregados con muchas reglas: evaluar extraer objetos de valor).
 
 ## 9. Comandos
 

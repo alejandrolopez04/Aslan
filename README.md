@@ -58,7 +58,7 @@ cd backend
 
 En Windows con CMD o PowerShell, usa `mvnw.cmd spring-boot:test-run`.
 
-- Flyway crea las tablas automáticamente (migraciones `V1` a `V6`).
+- Flyway crea las tablas automáticamente (migraciones `V1` a `V9`).
 - Los datos se guardan en `~/.aslan/postgres` (en Windows, `C:\Users\<tu-usuario>\.aslan\postgres`) y se conservan entre ejecuciones.
 - Para empezar con la base vacía, detén el backend y borra esa carpeta.
 - Usa el puerto **5432**. Si ya tienes otro PostgreSQL en ese puerto, detenlo o usa la opción C.
@@ -77,10 +77,11 @@ Si solo quieres la base en Docker y correr el backend desde IntelliJ:
 docker compose up postgres
 ```
 
-Luego ejecuta `AslanApplication` con esta variable de entorno, porque el contenedor expone Postgres en el puerto **5433**:
+Luego ejecuta `AslanApplication` con estas variables de entorno (el contenedor expone Postgres en el puerto **5433**):
 
 ```
 SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5433/aslan
+ASLAN_JWT_SECRETO=solo-para-desarrollo-local-no-usar-en-produccion
 ```
 
 ### Opción C – PostgreSQL instalado en tu equipo
@@ -90,7 +91,7 @@ SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5433/aslan
    CREATE USER aslan WITH PASSWORD 'aslan';
    CREATE DATABASE aslan OWNER aslan;
    ```
-2. Ejecuta `AslanApplication`. Por defecto se conecta a `localhost:5432/aslan` con usuario y contraseña `aslan`.
+2. Ejecuta `AslanApplication` con la variable `ASLAN_JWT_SECRETO` (cualquier texto de 32 caracteres o más). Por defecto se conecta a `localhost:5432/aslan` con usuario y contraseña `aslan`.
 
 ### Verificar que el backend funciona
 
@@ -102,7 +103,7 @@ Abre <http://localhost:8080/api/salud>. Debe responder:
 
 ### Variables de entorno del backend
 
-Todas tienen un valor por defecto para desarrollo local. Solo hace falta definirlas en Render o si cambias algo.
+Todas menos `ASLAN_JWT_SECRETO` tienen un valor por defecto para desarrollo local. `AslanLocalApplication`, las pruebas y `docker compose` ya traen un secreto de desarrollo; si ejecutas `AslanApplication` directamente, debes definirlo.
 
 | Variable | Valor por defecto | Descripción |
 |---|---|---|
@@ -110,7 +111,7 @@ Todas tienen un valor por defecto para desarrollo local. Solo hace falta definir
 | `SPRING_DATASOURCE_USERNAME` | `aslan` | Usuario de la base de datos |
 | `SPRING_DATASOURCE_PASSWORD` | `aslan` | Contraseña de la base de datos |
 | `ASLAN_CORS_ORIGENES` | `http://localhost:8443,http://localhost:5173` | Orígenes permitidos para el front, separados por coma |
-| `ASLAN_JWT_SECRETO` | Un valor solo para desarrollo | Secreto para firmar el JWT (**obligatorio en Render**) |
+| `ASLAN_JWT_SECRETO` | Ninguno: **obligatoria** | Secreto para firmar el JWT, de 32 caracteres o más. Sin ella el backend no arranca |
 | `PORT` | `8080` | Puerto del backend |
 
 ---
@@ -135,27 +136,7 @@ Las tablas están en el esquema `public`. Con la opción A, la base solo está d
 
 ## 5. Frontend
 
-### 5.1 Crear el archivo de configuración de Figma (solo la primera vez)
-
-`vite.config.ts` necesita el archivo `frontend/.figma/make/site.json`, que no está en el repositorio. Créalo con este contenido:
-
-```json
-{
-  "title": "Aslan: robot de estudio",
-  "description": "This AI-driven study application personalizes learning by analyzing user habits, optimizing study sessions, and providing tailored recommendations for improved productivity.",
-  "robots": {
-    "index": false
-  },
-  "accessibility": {
-    "addBypassLinks": false,
-    "ignoreReducedMotion": false
-  }
-}
-```
-
-Sin este archivo, `pnpm dev` y `pnpm build` fallan con `Cannot find module './.figma/make/site.json'`.
-
-### 5.2 Instalar y ejecutar
+### 5.1 Instalar y ejecutar
 
 ```bash
 cd frontend

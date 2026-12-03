@@ -11,6 +11,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
@@ -36,6 +37,11 @@ public class ManejadorErrores {
                 .map(error -> error.getDefaultMessage())
                 .orElse("Los datos enviados no son válidos.");
         return responder(HttpStatus.BAD_REQUEST, "DATOS_INVALIDOS", mensaje);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<RespuestaError> parametroConFormatoInvalido(MethodArgumentTypeMismatchException e) {
+        return responder(HttpStatus.BAD_REQUEST, "DATOS_INVALIDOS", "Los datos enviados no son válidos.");
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

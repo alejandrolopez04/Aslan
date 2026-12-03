@@ -1,0 +1,5 @@
+# Solo en el classpath de pruebas (pruebas y AslanLocalApplication).
+# En producción ASLAN_JWT_SECRETO es obligatoria: sin ella el backend no arranca.
+aslan:
+  jwt:
+    secreto: ${ASLAN_JWT_SECRETO:solo-para-desarrollo-local-no-usar-en-produccion}

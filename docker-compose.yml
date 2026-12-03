@@ -26,6 +26,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/aslan
       SPRING_DATASOURCE_USERNAME: aslan
       SPRING_DATASOURCE_PASSWORD: aslan
+      ASLAN_JWT_SECRETO: solo-para-desarrollo-local-no-usar-en-produccion
     ports:
       - "8080:8080"
 

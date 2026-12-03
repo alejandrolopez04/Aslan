@@ -1,0 +1,11 @@
+{
+  "title": "Aslan: robot de estudio",
+  "description": "This AI-driven study application personalizes learning by analyzing user habits, optimizing study sessions, and providing tailored recommendations for improved productivity.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

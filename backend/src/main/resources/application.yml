@@ -8,7 +8,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
   jackson:
     mapper:
       accept-case-insensitive-enums: true
@@ -22,4 +22,4 @@ aslan:
   cors:
     origenes: ${ASLAN_CORS_ORIGENES:http://localhost:8443,http://localhost:5173}
   jwt:
-    secreto: ${ASLAN_JWT_SECRETO:solo-para-desarrollo-local-cambiar-en-render-2026}
+    secreto: ${ASLAN_JWT_SECRETO}
