@@ -1,4 +1,4 @@
-import { deleteJson, getJson, postJson, putJson, unwrap } from "./http";
+import { deleteJson, getJson, patchJson, postJson, putJson, unwrap } from "./http";
 import { readOwned, writeOwned } from "./localStore";
 
 export type SubjectColor = "red" | "blue" | "green" | "amber" | "purple";
@@ -93,17 +93,14 @@ function toSubject(subject: ApiSubject): Subject {
   };
 }
 
-// HU14 y HU15 aún no tienen endpoint. Sus cambios se guardan en el navegador
-// y se aplican sobre lo que devuelve el API, para que no se pierdan al volver a consultar.
+// HU15 aún no tiene endpoint. Las materias eliminadas se guardan en el navegador
+// y se ocultan de lo que devuelve el API, para que no reaparezcan al volver a consultar.
 type CatalogChanges = {
-  subjects: Record<string, Partial<SubjectInput & { archived: boolean }>>;
   deletedSubjects: string[];
 };
 
 const CHANGES_KEY = "catalogo-cambios";
-const emptyChanges = (): CatalogChanges => ({ subjects: {}, deletedSubjects: [] });
-
-let subjects: Subject[] = [];
+const emptyChanges = (): CatalogChanges => ({ deletedSubjects: [] });
 
 function loadChanges(): CatalogChanges {
   return { ...emptyChanges(), ...readOwned<Partial<CatalogChanges>>(CHANGES_KEY, {}) };
@@ -116,11 +113,12 @@ function saveChanges(update: (changes: CatalogChanges) => void) {
 }
 
 function applyChanges(fromApi: Subject[]): Subject[] {
-  const changes = loadChanges();
-  const deletedSubjects = new Set(changes.deletedSubjects);
-  return fromApi
-    .filter((subject) => !deletedSubjects.has(subject.id))
-    .map((subject) => ({ ...subject, ...changes.subjects[subject.id] }));
+  const deletedSubjects = new Set(loadChanges().deletedSubjects);
+  return fromApi.filter((subject) => !deletedSubjects.has(subject.id));
+}
+
+function toApiSubject(input: SubjectInput) {
+  return { nombre: input.name, color: input.color, icono: input.icon };
 }
 
 function toApiTopic(input: TopicInput) {
@@ -131,12 +129,6 @@ function toApiTopic(input: TopicInput) {
     fechaLimite: input.dueDate || null,
     notas: input.notes,
   };
-}
-
-function findSubject(subjectId: string) {
-  const subject = subjects.find((candidate) => candidate.id === subjectId);
-  if (!subject) throw new Error("SUBJECT_NOT_FOUND");
-  return subject;
 }
 
 function escapePdfText(value: string) {
@@ -176,46 +168,28 @@ function createSimplePdf(lines: string[]) {
 
 export const catalogGateway: CatalogGateway = {
   async listSubjects(_userId) {
-    subjects = applyChanges(unwrap(await getJson<ApiSubject[]>("/api/materias")).map(toSubject));
-    return structuredClone(subjects);
+    return applyChanges(unwrap(await getJson<ApiSubject[]>("/api/materias")).map(toSubject));
   },
   async createSubject(_userId, input, confirmDuplicate = false) {
-    const subject = toSubject(unwrap(await postJson<ApiSubject>("/api/materias", {
-      nombre: input.name,
-      color: input.color,
-      icono: input.icon,
+    return toSubject(unwrap(await postJson<ApiSubject>("/api/materias", {
+      ...toApiSubject(input),
       confirmarDuplicado: confirmDuplicate,
     })));
-    subjects.push(subject);
-    return structuredClone(subject);
   },
   async updateSubject(subjectId, input) {
-    const subject = findSubject(subjectId);
-    Object.assign(subject, input);
-    saveChanges((changes) => {
-      changes.subjects[subjectId] = { ...changes.subjects[subjectId], ...input };
-    });
-    return structuredClone(subject);
+    return toSubject(unwrap(await putJson<ApiSubject>(`/api/materias/${subjectId}`, toApiSubject(input))));
   },
   async setSubjectArchived(subjectId, archived) {
-    const subject = findSubject(subjectId);
-    subject.archived = archived;
-    saveChanges((changes) => {
-      changes.subjects[subjectId] = { ...changes.subjects[subjectId], archived };
-    });
-    return structuredClone(subject);
+    const action = archived ? "archivar" : "reactivar";
+    return toSubject(unwrap(await patchJson<ApiSubject>(`/api/materias/${subjectId}/${action}`)));
   },
   async deleteSubject(subjectId) {
-    subjects = subjects.filter((subject) => subject.id !== subjectId);
     saveChanges((changes) => {
       changes.deletedSubjects.push(subjectId);
-      delete changes.subjects[subjectId];
     });
   },
   async createTopic(subjectId, input) {
-    const topic = toTopic(unwrap(await postJson<ApiTopic>(`/api/materias/${subjectId}/temas`, toApiTopic(input))));
-    findSubject(subjectId).topics.push(topic);
-    return structuredClone(topic);
+    return toTopic(unwrap(await postJson<ApiTopic>(`/api/materias/${subjectId}/temas`, toApiTopic(input))));
   },
   async updateTopic(_subjectId, topicId, input) {
     return toTopic(unwrap(await putJson<ApiTopic>(`/api/temas/${topicId}`, toApiTopic(input))));

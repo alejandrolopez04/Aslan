@@ -31,7 +31,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -113,6 +115,36 @@ class MateriasControllerTest {
                 .andExpect(jsonPath("$[0].nombre").value("Física"))
                 .andExpect(jsonPath("$[0].progreso").value(1.0))
                 .andExpect(jsonPath("$[0].temas[0].nombre").value("Óptica"));
+    }
+
+    @Test
+    void hu14EditarMateriaDevuelveLosCambios() throws Exception {
+        Materia materia = Materia.crear(estudiante, "Física II", "red", "book");
+        when(servicio.editarMateria(estudiante, materia.getId(), "Física II", "red", "book")).thenReturn(materia);
+
+        mockMvc.perform(put("/api/materias/{id}", materia.getId()).header("Authorization", TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nombre\":\"Física II\",\"color\":\"red\",\"icono\":\"book\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value("Física II"))
+                .andExpect(jsonPath("$.color").value("red"));
+    }
+
+    @Test
+    void hu14ArchivarYReactivarMateria() throws Exception {
+        Materia materia = Materia.crear(estudiante, "Física", "blue", "science");
+        materia.archivar();
+        when(servicio.archivarMateria(estudiante, materia.getId())).thenReturn(materia);
+
+        mockMvc.perform(patch("/api/materias/{id}/archivar", materia.getId()).header("Authorization", TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.archivada").value(true));
+
+        Materia reactivada = Materia.crear(estudiante, "Física", "blue", "science");
+        when(servicio.reactivarMateria(estudiante, materia.getId())).thenReturn(reactivada);
+        mockMvc.perform(patch("/api/materias/{id}/reactivar", materia.getId()).header("Authorization", TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.archivada").value(false));
     }
 
     @Test
