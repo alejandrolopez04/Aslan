@@ -33,4 +33,21 @@ class RachaEstudioTest {
         assertThat(racha.getRachaMaxima()).isEqualTo(2);
         assertThat(racha.getUltimoDiaEstudio()).contains(HOY.plusDays(3));
     }
+
+    @Test
+    void laRachaVigenteSeConservaSiEstudioHoyOAyer() {
+        racha.actualizarRacha(HOY);
+        racha.actualizarRacha(HOY.plusDays(1));
+
+        assertThat(racha.rachaVigente(HOY.plusDays(1))).isEqualTo(2);
+        assertThat(racha.rachaVigente(HOY.plusDays(2))).isEqualTo(2);
+    }
+
+    @Test
+    void laRachaVigenteSeRompeSiPasoMasDeUnDiaSinEstudiar() {
+        racha.actualizarRacha(HOY);
+
+        assertThat(racha.rachaVigente(HOY.plusDays(2))).isZero();
+        assertThat(racha.getRachaMaxima()).isEqualTo(1);
+    }
 }

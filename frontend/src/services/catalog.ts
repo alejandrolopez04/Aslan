@@ -1,5 +1,4 @@
-import { getJson, postJson, unwrap } from "./http";
-import { readOwned, writeOwned } from "./localStore";
+import { deleteJson, getJson, patchJson, postJson, putJson, unwrap } from "./http";
 
 export type SubjectColor = "red" | "blue" | "green" | "amber" | "purple";
 export type SubjectIcon = "book" | "code" | "science" | "language" | "calculator";
@@ -15,6 +14,8 @@ export type Topic = {
   notes: string;
   mastery?: number;
   scheduledReviews: number;
+  overdue: boolean;
+  atRisk: boolean;
 };
 
 export type Subject = {
@@ -23,11 +24,12 @@ export type Subject = {
   color: SubjectColor;
   icon: SubjectIcon;
   archived: boolean;
+  progress: number;
   topics: Topic[];
 };
 
 export type SubjectInput = Pick<Subject, "name" | "color" | "icon">;
-export type TopicInput = Omit<Topic, "id" | "mastery" | "scheduledReviews">;
+export type TopicInput = Omit<Topic, "id" | "mastery" | "scheduledReviews" | "overdue" | "atRisk">;
 
 export interface CatalogGateway {
   listSubjects(userId: string): Promise<Subject[]>;
@@ -47,6 +49,8 @@ type ApiTopic = {
   estado: "PENDIENTE" | "EN_PROGRESO" | "COMPLETADO";
   prioridad: "BAJA" | "MEDIA" | "ALTA";
   fechaLimite: string | null;
+  vencido: boolean;
+  enRiesgo: boolean;
   notas: string;
 };
 
@@ -56,6 +60,7 @@ type ApiSubject = {
   color: SubjectColor;
   icono: SubjectIcon;
   archivada: boolean;
+  progreso: number;
   temas: ApiTopic[];
 };
 
@@ -79,6 +84,8 @@ function toTopic(topic: ApiTopic): Topic {
     dueDate: topic.fechaLimite ?? undefined,
     notes: topic.notas,
     scheduledReviews: 0,
+    overdue: topic.vencido,
+    atRisk: topic.enRiesgo,
   };
 }
 
@@ -89,57 +96,23 @@ function toSubject(subject: ApiSubject): Subject {
     color: subject.color,
     icon: subject.icono,
     archived: subject.archivada,
+    progress: Math.round(subject.progreso * 100),
     topics: subject.temas.map(toTopic),
   };
 }
 
-// HU14, HU15, HU17 y HU18 aún no tienen endpoint. Sus cambios se guardan en el navegador
-// y se aplican sobre lo que devuelve el API, para que no se pierdan al volver a consultar.
-type TopicEdit = Omit<TopicInput, "dueDate"> & { dueDate: string | null };
-type CatalogChanges = {
-  subjects: Record<string, Partial<SubjectInput & { archived: boolean }>>;
-  topics: Record<string, TopicEdit>;
-  deletedSubjects: string[];
-  deletedTopics: string[];
-};
-
-const CHANGES_KEY = "catalogo-cambios";
-const emptyChanges = (): CatalogChanges => ({ subjects: {}, topics: {}, deletedSubjects: [], deletedTopics: [] });
-
-let subjects: Subject[] = [];
-
-function loadChanges(): CatalogChanges {
-  return { ...emptyChanges(), ...readOwned<Partial<CatalogChanges>>(CHANGES_KEY, {}) };
+function toApiSubject(input: SubjectInput) {
+  return { nombre: input.name, color: input.color, icono: input.icon };
 }
 
-function saveChanges(update: (changes: CatalogChanges) => void) {
-  const changes = loadChanges();
-  update(changes);
-  writeOwned(CHANGES_KEY, changes);
-}
-
-function applyChanges(fromApi: Subject[]): Subject[] {
-  const changes = loadChanges();
-  const deletedSubjects = new Set(changes.deletedSubjects);
-  const deletedTopics = new Set(changes.deletedTopics);
-  return fromApi
-    .filter((subject) => !deletedSubjects.has(subject.id))
-    .map((subject) => ({
-      ...subject,
-      ...changes.subjects[subject.id],
-      topics: subject.topics
-        .filter((topic) => !deletedTopics.has(topic.id))
-        .map((topic) => {
-          const edit = changes.topics[topic.id];
-          return edit ? { ...topic, ...edit, dueDate: edit.dueDate ?? undefined } : topic;
-        }),
-    }));
-}
-
-function findSubject(subjectId: string) {
-  const subject = subjects.find((candidate) => candidate.id === subjectId);
-  if (!subject) throw new Error("SUBJECT_NOT_FOUND");
-  return subject;
+function toApiTopic(input: TopicInput) {
+  return {
+    nombre: input.name,
+    estado: apiKey(STATUS, input.status),
+    prioridad: apiKey(PRIORITY, input.priority),
+    fechaLimite: input.dueDate || null,
+    notas: input.notes,
+  };
 }
 
 function escapePdfText(value: string) {
@@ -179,69 +152,33 @@ function createSimplePdf(lines: string[]) {
 
 export const catalogGateway: CatalogGateway = {
   async listSubjects(_userId) {
-    subjects = applyChanges(unwrap(await getJson<ApiSubject[]>("/api/materias")).map(toSubject));
-    return structuredClone(subjects);
+    return unwrap(await getJson<ApiSubject[]>("/api/materias")).map(toSubject);
   },
   async createSubject(_userId, input, confirmDuplicate = false) {
-    const subject = toSubject(unwrap(await postJson<ApiSubject>("/api/materias", {
-      nombre: input.name,
-      color: input.color,
-      icono: input.icon,
+    return toSubject(unwrap(await postJson<ApiSubject>("/api/materias", {
+      ...toApiSubject(input),
       confirmarDuplicado: confirmDuplicate,
     })));
-    subjects.push(subject);
-    return structuredClone(subject);
   },
   async updateSubject(subjectId, input) {
-    const subject = findSubject(subjectId);
-    Object.assign(subject, input);
-    saveChanges((changes) => {
-      changes.subjects[subjectId] = { ...changes.subjects[subjectId], ...input };
-    });
-    return structuredClone(subject);
+    return toSubject(unwrap(await putJson<ApiSubject>(`/api/materias/${subjectId}`, toApiSubject(input))));
   },
   async setSubjectArchived(subjectId, archived) {
-    const subject = findSubject(subjectId);
-    subject.archived = archived;
-    saveChanges((changes) => {
-      changes.subjects[subjectId] = { ...changes.subjects[subjectId], archived };
-    });
-    return structuredClone(subject);
+    const action = archived ? "archivar" : "reactivar";
+    return toSubject(unwrap(await patchJson<ApiSubject>(`/api/materias/${subjectId}/${action}`)));
   },
   async deleteSubject(subjectId) {
-    subjects = subjects.filter((subject) => subject.id !== subjectId);
-    saveChanges((changes) => {
-      changes.deletedSubjects.push(subjectId);
-      delete changes.subjects[subjectId];
-    });
+    // La pantalla ya advirtió sobre los temas asociados y el estudiante confirmó (HU15).
+    unwrap(await deleteJson<void>(`/api/materias/${subjectId}?confirmado=true`));
   },
   async createTopic(subjectId, input) {
-    const topic = toTopic(unwrap(await postJson<ApiTopic>(`/api/materias/${subjectId}/temas`, {
-      nombre: input.name,
-      estado: apiKey(STATUS, input.status),
-      prioridad: apiKey(PRIORITY, input.priority),
-      fechaLimite: input.dueDate || null,
-      notas: input.notes,
-    })));
-    findSubject(subjectId).topics.push(topic);
-    return structuredClone(topic);
+    return toTopic(unwrap(await postJson<ApiTopic>(`/api/materias/${subjectId}/temas`, toApiTopic(input))));
   },
-  async updateTopic(subjectId, topicId, input) {
-    const topic = findSubject(subjectId).topics.find((candidate) => candidate.id === topicId);
-    if (!topic) throw new Error("TOPIC_NOT_FOUND");
-    Object.assign(topic, input);
-    saveChanges((changes) => {
-      changes.topics[topicId] = { ...input, dueDate: input.dueDate ?? null };
-    });
-    return structuredClone(topic);
+  async updateTopic(_subjectId, topicId, input) {
+    return toTopic(unwrap(await putJson<ApiTopic>(`/api/temas/${topicId}`, toApiTopic(input))));
   },
-  async deleteTopic(subjectId, topicId) {
-    const subject = findSubject(subjectId);
-    subject.topics = subject.topics.filter((topic) => topic.id !== topicId);
-    saveChanges((changes) => {
-      changes.deletedTopics.push(topicId);
-      delete changes.topics[topicId];
-    });
+  async deleteTopic(_subjectId, topicId) {
+    unwrap(await deleteJson<void>(`/api/temas/${topicId}`));
   },
   async exportCatalog(items, format) {
     if (format === "json") {

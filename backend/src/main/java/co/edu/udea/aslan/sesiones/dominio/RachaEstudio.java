@@ -32,6 +32,11 @@ public class RachaEstudio {
         ultimoDiaEstudio = fecha;
     }
 
+    public int rachaVigente(LocalDate hoy) {
+        boolean sigueViva = ultimoDiaEstudio != null && !ultimoDiaEstudio.isBefore(hoy.minusDays(1));
+        return sigueViva ? rachaActual : 0;
+    }
+
     public UUID getEstudianteId() {
         return estudianteId;
     }

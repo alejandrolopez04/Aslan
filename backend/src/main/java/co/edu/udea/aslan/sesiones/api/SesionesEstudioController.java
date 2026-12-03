@@ -57,6 +57,14 @@ public class SesionesEstudioController {
                 solicitud.transcurrido()));
     }
 
+    @PostMapping("/{sesionId}/pausas")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RespuestaPausaDto registrarPausa(@EstudianteActual UUID estudianteId, @PathVariable UUID sesionId,
+                                            @Valid @RequestBody SolicitudPausaDto solicitud) {
+        return RespuestaPausaDto.desde(servicio.registrarPausa(estudianteId, sesionId, solicitud.motivo(),
+                solicitud.descripcion()));
+    }
+
     @PostMapping("/{sesionId}/finalizar")
     public RespuestaSesionEstudioDto finalizar(@EstudianteActual UUID estudianteId, @PathVariable UUID sesionId,
                                                @Valid @RequestBody SolicitudFinalizarDto solicitud) {

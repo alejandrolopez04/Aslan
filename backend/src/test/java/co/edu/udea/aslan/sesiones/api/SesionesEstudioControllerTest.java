@@ -6,6 +6,9 @@ import co.edu.udea.aslan.sesiones.aplicacion.ServicioSesionEstudio;
 import co.edu.udea.aslan.sesiones.dominio.ConfiguracionPomodoro;
 import co.edu.udea.aslan.sesiones.dominio.ConfirmacionRequeridaException;
 import co.edu.udea.aslan.sesiones.dominio.DuracionFueraDeRangoException;
+import co.edu.udea.aslan.sesiones.dominio.MotivoPausa;
+import co.edu.udea.aslan.sesiones.dominio.Pausa;
+import co.edu.udea.aslan.sesiones.dominio.PomodoroInactivoException;
 import co.edu.udea.aslan.sesiones.dominio.SeleccionIncompletaException;
 import co.edu.udea.aslan.sesiones.dominio.SesionEstudio;
 import co.edu.udea.aslan.sesiones.dominio.TipoSonido;
@@ -138,6 +141,30 @@ class SesionesEstudioControllerTest {
 
         mockMvc.perform(get("/api/sesiones/activa").header("Authorization", "Bearer token"))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void registrarPausaDevuelve201ConElMotivo() throws Exception {
+        UUID sesionId = UUID.randomUUID();
+        when(servicio.registrarPausa(estudiante, sesionId, MotivoPausa.PERSONALIZADO, "Llegó un paquete"))
+                .thenReturn(new Pausa(MotivoPausa.PERSONALIZADO, "Llegó un paquete", Instant.now()));
+
+        enviar(post("/api/sesiones/{id}/pausas", sesionId),
+                "{\"motivo\":\"PERSONALIZADO\",\"descripcion\":\"Llegó un paquete\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.motivo").value("PERSONALIZADO"))
+                .andExpect(jsonPath("$.descripcion").value("Llegó un paquete"));
+    }
+
+    @Test
+    void registrarPausaSinMotivoSeAceptaYSinPomodoroActivoDevuelve409() throws Exception {
+        UUID sesionId = UUID.randomUUID();
+        when(servicio.registrarPausa(estudiante, sesionId, null, null))
+                .thenThrow(new PomodoroInactivoException());
+
+        enviar(post("/api/sesiones/{id}/pausas", sesionId), "{}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("POMODORO_INACTIVO"));
     }
 
     private ResultActions enviar(MockHttpServletRequestBuilder peticion, String json) throws Exception {

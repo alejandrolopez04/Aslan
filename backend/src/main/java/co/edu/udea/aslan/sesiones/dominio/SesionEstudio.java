@@ -20,11 +20,12 @@ public class SesionEstudio {
     private final TipoSonido ambiente;
     private final String tecnica;
     private final List<CicloPomodoro> ciclos;
+    private final List<Pausa> pausas;
     private RegistroSesion registro;
 
     public SesionEstudio(UUID id, UUID estudianteId, UUID materiaId, UUID temaId, Instant inicio, Instant fin,
                          EstadoSesion estado, int ciclosPlaneados, TipoSonido ambiente, String tecnica,
-                         List<CicloPomodoro> ciclos) {
+                         List<CicloPomodoro> ciclos, List<Pausa> pausas) {
         this.id = Objects.requireNonNull(id);
         this.estudianteId = Objects.requireNonNull(estudianteId);
         this.materiaId = Objects.requireNonNull(materiaId);
@@ -36,13 +37,14 @@ public class SesionEstudio {
         this.ambiente = ambiente;
         this.tecnica = tecnica;
         this.ciclos = new ArrayList<>(ciclos);
+        this.pausas = new ArrayList<>(pausas);
     }
 
     public static SesionEstudio iniciar(UUID estudianteId, UUID materiaId, UUID temaId, TipoSonido ambiente,
                                         String tecnica, ConfiguracionPomodoro cfg, Instant ahora) {
         return new SesionEstudio(UUID.randomUUID(), estudianteId, materiaId, temaId, ahora, null,
                 EstadoSesion.EN_CURSO, cfg.getCiclosParaDescansoLargo(), ambiente, tecnica,
-                List.of(CicloTrabajo.nuevo(1, cfg)));
+                List.of(CicloTrabajo.nuevo(1, cfg)), List.of());
     }
 
     public CicloPomodoro cicloActual() {
@@ -65,6 +67,15 @@ public class SesionEstudio {
         exigirAbierta();
         cicloActual().reanudar();
         estado = EstadoSesion.EN_CURSO;
+    }
+
+    public Pausa registrarPausa(MotivoPausa motivo, String textoLibre, Instant ahora) {
+        if (!tieneCicloActivo()) {
+            throw new PomodoroInactivoException();
+        }
+        Pausa pausa = Pausa.registrar(motivo, textoLibre, ahora);
+        pausas.add(pausa);
+        return pausa;
     }
 
     public void avanzarCiclo(int transcurridoSeg, ConfiguracionPomodoro cfg, Instant ahora) {
@@ -165,6 +176,10 @@ public class SesionEstudio {
 
     public List<CicloPomodoro> getCiclos() {
         return List.copyOf(ciclos);
+    }
+
+    public List<Pausa> getPausas() {
+        return List.copyOf(pausas);
     }
 
     public Optional<RegistroSesion> getRegistro() {

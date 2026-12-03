@@ -1,5 +1,4 @@
-import { postJson, setAuthToken, type ApiError } from "./http";
-import { readShared, writeShared } from "./localStore";
+import { postJson, putJson, setAuthToken, type ApiError } from "./http";
 
 export type User = {
   id: string;
@@ -35,6 +34,9 @@ const ERROR_CODES: Record<string, AuthErrorCode> = {
   DATOS_INVALIDOS: "INVALID_DATA",
   CREDENCIALES_INVALIDAS: "INVALID_CREDENTIALS",
   CUENTA_BLOQUEADA: "LOCKED",
+  CONTRASENA_ACTUAL_INCORRECTA: "CURRENT_PASSWORD_INVALID",
+  CORREO_NO_DISPONIBLE: "EMAIL_IN_USE",
+  NO_AUTENTICADO: "INVALID_CREDENTIALS",
 };
 
 export type ProfileChanges = {
@@ -49,47 +51,6 @@ export interface AuthGateway {
   login(email: string, password: string): Promise<AuthResult<User>>;
   updateProfile(userId: string, changes: ProfileChanges): Promise<AuthResult<User>>;
   logout(): Promise<void>;
-}
-
-// HU04 aún no tiene endpoint. El perfil editado se guarda en el navegador (la contraseña
-// nueva solo como hash SHA-256) y se aplica al iniciar sesión.
-type StoredProfile = { name: string; email: string; passwordHash?: string };
-type ActiveProfile = User & { password?: string; passwordHash?: string };
-
-const KNOWN_ACCOUNTS_KEY = "cuentas-conocidas";
-const profiles = new Map<string, ActiveProfile>();
-
-function profileKey(userId: string) {
-  return `perfil:${userId}`;
-}
-
-function knownAccounts() {
-  return readShared<Record<string, string>>(KNOWN_ACCOUNTS_KEY, {});
-}
-
-function rememberAccount(email: string, userId: string) {
-  writeShared(KNOWN_ACCOUNTS_KEY, { ...knownAccounts(), [normalizeEmail(email)]: userId });
-}
-
-async function sha256(value: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-async function matchesCurrentPassword(profile: ActiveProfile, candidate: string) {
-  if (profile.passwordHash) return profile.passwordHash === (await sha256(candidate));
-  return profile.password === candidate;
-}
-
-function passwordPolicyError(password: string) {
-  if (password.length < 8 || !/[A-Za-zÁÉÍÓÚáéíóúÑñ]/.test(password) || !/\d/.test(password)) {
-    return "La nueva contraseña debe tener mínimo 8 caracteres, al menos una letra y un número.";
-  }
-  return null;
-}
-
-function normalizeEmail(email: string) {
-  return email.trim().toLowerCase();
 }
 
 function toUser(account: AccountSummary): User {
@@ -112,10 +73,6 @@ function failure(error: ApiError): AuthResult<never> {
   };
 }
 
-function publicUser(user: ActiveProfile): User {
-  return { id: user.id, name: user.name, email: user.email };
-}
-
 export const authGateway: AuthGateway = {
   async register(name, email, password) {
     const result = await postJson<AccountSummary>("/api/auth/registro", {
@@ -124,7 +81,6 @@ export const authGateway: AuthGateway = {
       contrasena: password,
     });
     if (!result.ok) return failure(result.error);
-    rememberAccount(result.data.correo, result.data.id);
     return { ok: true, data: toUser(result.data) };
   },
 
@@ -137,51 +93,18 @@ export const authGateway: AuthGateway = {
 
     setAuthToken(result.data.token);
     const claims = decodeClaims(result.data.token);
-    const account = toUser({ id: claims.sub, nombre: claims.nombre, correo: claims.correo });
-    rememberAccount(account.email, account.id);
-    const saved = readShared<StoredProfile | null>(profileKey(account.id), null);
-    const profile: ActiveProfile = saved ? { ...account, ...saved, password } : { ...account, password };
-    profiles.set(account.id, profile);
-    return { ok: true, data: publicUser(profile) };
+    return { ok: true, data: toUser({ id: claims.sub, nombre: claims.nombre, correo: claims.correo }) };
   },
 
-  async updateProfile(userId, changes) {
-    const user = profiles.get(userId);
-    if (!user) {
-      return { ok: false, code: "INVALID_CREDENTIALS" };
-    }
-
-    const name = changes.name.trim();
-    const email = normalizeEmail(changes.email);
-    if (!name) return { ok: false, code: "INVALID_DATA", message: "Ingresa tu nombre." };
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return { ok: false, code: "INVALID_DATA", message: "Ingresa un correo electrónico válido." };
-    }
-
-    const emailChanged = email !== user.email;
-    const passwordChanged = Boolean(changes.newPassword);
-
-    if ((emailChanged || passwordChanged) && !(await matchesCurrentPassword(user, changes.currentPassword))) {
-      return { ok: false, code: "CURRENT_PASSWORD_INVALID" };
-    }
-
-    const owner = knownAccounts()[email];
-    if (emailChanged && owner && owner !== userId) {
-      return { ok: false, code: "EMAIL_IN_USE" };
-    }
-
-    if (changes.newPassword) {
-      const policyError = passwordPolicyError(changes.newPassword);
-      if (policyError) return { ok: false, code: "INVALID_DATA", message: policyError };
-      user.passwordHash = await sha256(changes.newPassword);
-      user.password = undefined;
-    }
-
-    user.name = name;
-    user.email = email;
-    if (emailChanged) rememberAccount(email, userId);
-    writeShared(profileKey(userId), { name, email, passwordHash: user.passwordHash } satisfies StoredProfile);
-    return { ok: true, data: publicUser(user) };
+  async updateProfile(_userId, changes) {
+    const result = await putJson<AccountSummary>("/api/perfil", {
+      nombre: changes.name.trim(),
+      correo: changes.email.trim(),
+      contrasenaActual: changes.currentPassword || null,
+      contrasenaNueva: changes.newPassword || null,
+    });
+    if (!result.ok) return failure(result.error);
+    return { ok: true, data: toUser(result.data) };
   },
 
   async logout() {

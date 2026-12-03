@@ -45,6 +45,9 @@ class RegistroSesionEntidad {
     @Column(nullable = false)
     private boolean completada;
 
+    @Column(nullable = false)
+    private int pausas;
+
     protected RegistroSesionEntidad() {
     }
 
@@ -59,11 +62,12 @@ class RegistroSesionEntidad {
         entidad.duracionEfectivaMin = registro.duracionEfectivaMin();
         entidad.ciclosCompletados = registro.ciclosCompletados();
         entidad.completada = registro.completada();
+        entidad.pausas = registro.pausas();
         return entidad;
     }
 
     RegistroSesion aDominio() {
         return new RegistroSesion(sesionId, estudianteId, materiaId, temaId, ambiente, fecha, duracionEfectivaMin,
-                ciclosCompletados, completada);
+                ciclosCompletados, completada, pausas);
     }
 }

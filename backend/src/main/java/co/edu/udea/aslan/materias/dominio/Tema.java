@@ -1,18 +1,21 @@
 package co.edu.udea.aslan.materias.dominio;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
 public class Tema {
 
+    static final int DIAS_DE_RIESGO = 7;
+
     private final UUID id;
-    private final String nombre;
-    private final EstadoTema estado;
-    private final Prioridad prioridad;
-    private final LocalDate fechaLimite;
-    private final String notas;
+    private String nombre;
+    private EstadoTema estado;
+    private Prioridad prioridad;
+    private LocalDate fechaLimite;
+    private String notas;
 
     public Tema(UUID id, String nombre, EstadoTema estado, Prioridad prioridad, LocalDate fechaLimite, String notas) {
         this.id = Objects.requireNonNull(id);
@@ -28,8 +31,26 @@ public class Tema {
         return new Tema(UUID.randomUUID(), nombre, estado, prioridad, fechaLimite, notas);
     }
 
+    public void actualizar(String nombre, EstadoTema estado, Prioridad prioridad, LocalDate fechaLimite,
+                           String notas) {
+        this.nombre = NombreObligatorio.validar(nombre, "Ingresa un nombre para el tema.");
+        this.estado = Objects.requireNonNullElse(estado, this.estado);
+        this.prioridad = Objects.requireNonNullElse(prioridad, this.prioridad);
+        this.fechaLimite = fechaLimite;
+        this.notas = Objects.requireNonNullElse(notas, "");
+    }
+
+    public void cambiarEstado(EstadoTema nuevoEstado) {
+        estado = Objects.requireNonNull(nuevoEstado);
+    }
+
     public boolean estaVencido(LocalDate hoy) {
-        return fechaLimite != null && hoy.isAfter(fechaLimite) && estado != EstadoTema.COMPLETADO;
+        return fechaLimite != null && hoy.isAfter(fechaLimite) && !estaCompletado();
+    }
+
+    public boolean estaEnRiesgo(LocalDate hoy) {
+        return fechaLimite != null && !estaCompletado() && !hoy.isAfter(fechaLimite)
+                && ChronoUnit.DAYS.between(hoy, fechaLimite) <= DIAS_DE_RIESGO;
     }
 
     public boolean estaCompletado() {

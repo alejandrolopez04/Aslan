@@ -1,5 +1,4 @@
 import { getJson, patchJson, postJson, putJson, unwrap } from "./http";
-import { readOwned, writeOwned } from "./localStore";
 
 export type StudySettings = {
   pomodoroMinutes: number;
@@ -93,6 +92,7 @@ type ApiCycle = {
   transcurridoSeg: number;
   estado: CycleState;
 };
+type ApiPause = { motivo: string; descripcion: string; fecha: string };
 type ApiSession = {
   id: string;
   materiaId: string;
@@ -103,8 +103,20 @@ type ApiSession = {
   ambiente: string | null;
   tecnica: string | null;
   cicloActual: ApiCycle;
+  pausas: ApiPause[];
   registro: { duracionEfectivaMin: number; ciclosCompletados: number; completada: boolean } | null;
 };
+
+const PAUSE_REASONS: Record<string, string> = {
+  "Notificación": "NOTIFICACION",
+  "Llamada o mensaje": "LLAMADA_O_MENSAJE",
+  "Ruido externo": "RUIDO_EXTERNO",
+  "Necesidad personal": "NECESIDAD_PERSONAL",
+};
+
+function toInterruption(pause: ApiPause) {
+  return { reason: pause.descripcion, createdAt: Date.parse(pause.fecha) };
+}
 
 function soundCode(label?: string) {
   return Object.keys(SOUNDS).find((code) => SOUNDS[code] === label);
@@ -114,7 +126,7 @@ function toSettings(settings: ApiSettings): StudySettings {
   return { pomodoroMinutes: settings.duracionTrabajoMin, monitoringEnabled: settings.monitoreoActivo };
 }
 
-function toSession(api: ApiSession, previous: Pick<StudySession, "subject" | "topic" | "interruptions">): StudySession {
+function toSession(api: ApiSession, previous: Pick<StudySession, "subject" | "topic">): StudySession {
   return {
     id: api.id,
     subjectId: api.materiaId,
@@ -138,11 +150,9 @@ function toSession(api: ApiSession, previous: Pick<StudySession, "subject" | "to
       completedCycles: api.registro.ciclosCompletados,
       completed: api.registro.completada,
     },
-    interruptions: previous.interruptions,
+    interruptions: api.pausas.map(toInterruption),
   };
 }
-
-const PAUSES_KEY = "pausas";
 
 export const studyGateway: StudyGateway = {
   async getSettings() {
@@ -173,7 +183,7 @@ export const studyGateway: StudyGateway = {
       temaId: input.topicId,
       ambiente: soundCode(input.sound),
     }));
-    return toSession(api, { subject: input.subject, topic: input.topic, interruptions: [] });
+    return toSession(api, { subject: input.subject, topic: input.topic });
   },
 
   async changeCycle(session, action, elapsedSeconds = 0) {
@@ -184,15 +194,14 @@ export const studyGateway: StudyGateway = {
     return toSession(api, session);
   },
 
-  // HU08 (registrar pausa) aún no tiene endpoint: las pausas se guardan en el navegador por sesión.
   async saveInterruption(sessionId, reason) {
-    const pause = {
-      reason: reason?.trim() || "Sin motivo especificado",
-      createdAt: Date.now(),
-    };
-    const pauses = readOwned<Record<string, typeof pause[]>>(PAUSES_KEY, {});
-    writeOwned(PAUSES_KEY, { ...pauses, [sessionId]: [...(pauses[sessionId] ?? []), pause] });
-    return pause;
+    const text = reason?.trim() ?? "";
+    const motivo = PAUSE_REASONS[text];
+    const pause = unwrap(await postJson<ApiPause>(`/api/sesiones/${sessionId}/pausas`, {
+      motivo: motivo ?? null,
+      descripcion: motivo ? null : text || null,
+    }));
+    return toInterruption(pause);
   },
 
   async finishSession(session, elapsedSeconds, saveProgress) {

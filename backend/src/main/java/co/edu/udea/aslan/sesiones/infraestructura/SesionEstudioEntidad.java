@@ -60,6 +60,11 @@ class SesionEstudioEntidad {
     @OrderColumn(name = "posicion")
     private List<CicloEmbebido> ciclos = new ArrayList<>();
 
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "pausas_sesion", joinColumns = @JoinColumn(name = "sesion_id"))
+    @OrderColumn(name = "posicion")
+    private List<PausaEmbebida> pausas = new ArrayList<>();
+
     protected SesionEstudioEntidad() {
     }
 
@@ -76,11 +81,13 @@ class SesionEstudioEntidad {
         entidad.ambiente = sesion.getAmbiente().orElse(null);
         entidad.tecnica = sesion.getTecnica().orElse(null);
         entidad.ciclos = new ArrayList<>(sesion.getCiclos().stream().map(CicloEmbebido::desde).toList());
+        entidad.pausas = new ArrayList<>(sesion.getPausas().stream().map(PausaEmbebida::desde).toList());
         return entidad;
     }
 
     SesionEstudio aDominio() {
         return new SesionEstudio(id, estudianteId, materiaId, temaId, inicio, fin, estado, ciclosPlaneados,
-                ambiente, tecnica, ciclos.stream().map(CicloEmbebido::aDominio).toList());
+                ambiente, tecnica, ciclos.stream().map(CicloEmbebido::aDominio).toList(),
+                pausas.stream().map(PausaEmbebida::aDominio).toList());
     }
 }
