@@ -6,6 +6,8 @@ import co.edu.udea.aslan.materias.dominio.Materia;
 import co.edu.udea.aslan.materias.dominio.MateriaNoEncontradaException;
 import co.edu.udea.aslan.materias.dominio.Tema;
 import co.edu.udea.aslan.materias.dominio.TemaNoEncontradoException;
+import co.edu.udea.aslan.shared.aplicacion.IPublicadorEventos;
+import co.edu.udea.aslan.shared.dominio.EventoTemaEliminado;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,9 +19,11 @@ import java.util.function.Consumer;
 public class ServicioTemas implements IConsultaTemas {
 
     private final IMateriaRepositorio materias;
+    private final IPublicadorEventos publicador;
 
-    public ServicioTemas(IMateriaRepositorio materias) {
+    public ServicioTemas(IMateriaRepositorio materias, IPublicadorEventos publicador) {
         this.materias = materias;
+        this.publicador = publicador;
     }
 
     @Transactional
@@ -42,6 +46,14 @@ public class ServicioTemas implements IConsultaTemas {
     @Transactional
     public Tema cambiarEstadoTema(UUID estudianteId, UUID temaId, EstadoTema estado) {
         return modificarTema(estudianteId, temaId, tema -> tema.cambiarEstado(estado));
+    }
+
+    @Transactional
+    public void eliminarTema(UUID estudianteId, UUID temaId) {
+        Materia materia = buscarMateriaDelTema(estudianteId, temaId);
+        materia.eliminarTema(temaId);
+        materias.guardar(materia);
+        publicador.publicar(new EventoTemaEliminado(estudianteId, temaId));
     }
 
     @Override

@@ -25,8 +25,11 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -114,13 +117,20 @@ class TemasControllerTest {
     }
 
     @Test
+    void hu18EliminarTemaDevuelve204() throws Exception {
+        UUID temaId = UUID.randomUUID();
+
+        mockMvc.perform(delete("/api/temas/{id}", temaId).header("Authorization", TOKEN))
+                .andExpect(status().isNoContent());
+        verify(servicio).eliminarTema(estudiante, temaId);
+    }
+
+    @Test
     void temaInexistenteDevuelve404() throws Exception {
         UUID temaId = UUID.randomUUID();
-        when(servicio.cambiarEstadoTema(estudiante, temaId, EstadoTema.COMPLETADO))
-                .thenThrow(new TemaNoEncontradoException());
+        doThrow(new TemaNoEncontradoException()).when(servicio).eliminarTema(estudiante, temaId);
 
-        mockMvc.perform(patch("/api/temas/{id}/estado", temaId).header("Authorization", TOKEN)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"COMPLETADO\"}"))
+        mockMvc.perform(delete("/api/temas/{id}", temaId).header("Authorization", TOKEN))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.codigo").value("TEMA_NO_ENCONTRADO"));
     }

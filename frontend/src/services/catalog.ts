@@ -1,4 +1,4 @@
-import { getJson, postJson, putJson, unwrap } from "./http";
+import { deleteJson, getJson, postJson, putJson, unwrap } from "./http";
 import { readOwned, writeOwned } from "./localStore";
 
 export type SubjectColor = "red" | "blue" | "green" | "amber" | "purple";
@@ -93,16 +93,15 @@ function toSubject(subject: ApiSubject): Subject {
   };
 }
 
-// HU14, HU15 y HU18 aún no tienen endpoint. Sus cambios se guardan en el navegador
+// HU14 y HU15 aún no tienen endpoint. Sus cambios se guardan en el navegador
 // y se aplican sobre lo que devuelve el API, para que no se pierdan al volver a consultar.
 type CatalogChanges = {
   subjects: Record<string, Partial<SubjectInput & { archived: boolean }>>;
   deletedSubjects: string[];
-  deletedTopics: string[];
 };
 
 const CHANGES_KEY = "catalogo-cambios";
-const emptyChanges = (): CatalogChanges => ({ subjects: {}, deletedSubjects: [], deletedTopics: [] });
+const emptyChanges = (): CatalogChanges => ({ subjects: {}, deletedSubjects: [] });
 
 let subjects: Subject[] = [];
 
@@ -119,14 +118,9 @@ function saveChanges(update: (changes: CatalogChanges) => void) {
 function applyChanges(fromApi: Subject[]): Subject[] {
   const changes = loadChanges();
   const deletedSubjects = new Set(changes.deletedSubjects);
-  const deletedTopics = new Set(changes.deletedTopics);
   return fromApi
     .filter((subject) => !deletedSubjects.has(subject.id))
-    .map((subject) => ({
-      ...subject,
-      ...changes.subjects[subject.id],
-      topics: subject.topics.filter((topic) => !deletedTopics.has(topic.id)),
-    }));
+    .map((subject) => ({ ...subject, ...changes.subjects[subject.id] }));
 }
 
 function toApiTopic(input: TopicInput) {
@@ -226,12 +220,8 @@ export const catalogGateway: CatalogGateway = {
   async updateTopic(_subjectId, topicId, input) {
     return toTopic(unwrap(await putJson<ApiTopic>(`/api/temas/${topicId}`, toApiTopic(input))));
   },
-  async deleteTopic(subjectId, topicId) {
-    const subject = findSubject(subjectId);
-    subject.topics = subject.topics.filter((topic) => topic.id !== topicId);
-    saveChanges((changes) => {
-      changes.deletedTopics.push(topicId);
-    });
+  async deleteTopic(_subjectId, topicId) {
+    unwrap(await deleteJson<void>(`/api/temas/${topicId}`));
   },
   async exportCatalog(items, format) {
     if (format === "json") {

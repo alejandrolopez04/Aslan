@@ -35,6 +35,12 @@ public class Materia {
         temas.add(Objects.requireNonNull(tema));
     }
 
+    public Tema eliminarTema(UUID temaId) {
+        Tema tema = tema(temaId);
+        temas.remove(tema);
+        return tema;
+    }
+
     public double calcularProgreso() {
         if (temas.isEmpty()) {
             return 0;
