@@ -55,6 +55,13 @@ public class Materia {
         return tema;
     }
 
+    public void verificarEliminacion(boolean confirmado) {
+        long pendientes = temas.stream().filter(tema -> !tema.estaCompletado()).count();
+        if (!confirmado && pendientes > 0) {
+            throw new EliminacionRequiereConfirmacionException(pendientes);
+        }
+    }
+
     public double calcularProgreso() {
         if (temas.isEmpty()) {
             return 0;

@@ -44,6 +44,25 @@ class GestionMateriaTest {
     }
 
     @Test
+    void hu15AdvierteAntesDeEliminarUnaMateriaConTemasPendientes() {
+        materia.agregarTema(Tema.nuevo("Óptica", EstadoTema.PENDIENTE, Prioridad.ALTA, null, ""));
+        materia.agregarTema(Tema.nuevo("Ondas", EstadoTema.EN_PROGRESO, Prioridad.ALTA, null, ""));
+        materia.agregarTema(Tema.nuevo("Cinemática", EstadoTema.COMPLETADO, Prioridad.ALTA, null, ""));
+
+        assertThatThrownBy(() -> materia.verificarEliminacion(false))
+                .isInstanceOf(EliminacionRequiereConfirmacionException.class)
+                .hasMessageContaining("2 temas pendientes")
+                .hasMessageContaining("también se eliminarán");
+    }
+
+    @Test
+    void hu15SinTemasPendientesOConfirmadaPuedeEliminarse() {
+        materia.verificarEliminacion(false);
+        materia.agregarTema(Tema.nuevo("Óptica", EstadoTema.PENDIENTE, Prioridad.ALTA, null, ""));
+        materia.verificarEliminacion(true);
+    }
+
+    @Test
     void hu18EliminarTemaActualizaElProgreso() {
         Tema pendiente = Tema.nuevo("Óptica", EstadoTema.PENDIENTE, Prioridad.ALTA, null, "");
         materia.agregarTema(pendiente);

@@ -4,6 +4,8 @@ import co.edu.udea.aslan.materias.dominio.IMateriaRepositorio;
 import co.edu.udea.aslan.materias.dominio.Materia;
 import co.edu.udea.aslan.materias.dominio.MateriaDuplicadaException;
 import co.edu.udea.aslan.materias.dominio.MateriaNoEncontradaException;
+import co.edu.udea.aslan.shared.aplicacion.IPublicadorEventos;
+import co.edu.udea.aslan.shared.dominio.EventoTemaEliminado;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,9 +16,11 @@ import java.util.UUID;
 public class ServicioMaterias {
 
     private final IMateriaRepositorio materias;
+    private final IPublicadorEventos publicador;
 
-    public ServicioMaterias(IMateriaRepositorio materias) {
+    public ServicioMaterias(IMateriaRepositorio materias, IPublicadorEventos publicador) {
         this.materias = materias;
+        this.publicador = publicador;
     }
 
     @Transactional
@@ -57,6 +61,14 @@ public class ServicioMaterias {
         materia.reactivar();
         materias.guardar(materia);
         return materia;
+    }
+
+    @Transactional
+    public void eliminarMateria(UUID estudianteId, UUID materiaId, boolean confirmado) {
+        Materia materia = buscarMateria(estudianteId, materiaId);
+        materia.verificarEliminacion(confirmado);
+        materias.eliminar(materia.getId());
+        materia.getTemas().forEach(tema -> publicador.publicar(new EventoTemaEliminado(estudianteId, tema.getId())));
     }
 
     private Materia buscarMateria(UUID estudianteId, UUID materiaId) {

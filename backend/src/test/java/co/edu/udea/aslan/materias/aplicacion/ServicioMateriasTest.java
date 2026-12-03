@@ -1,10 +1,16 @@
 package co.edu.udea.aslan.materias.aplicacion;
 
+import co.edu.udea.aslan.materias.dominio.EliminacionRequiereConfirmacionException;
+import co.edu.udea.aslan.materias.dominio.EstadoTema;
 import co.edu.udea.aslan.materias.dominio.IMateriaRepositorio;
 import co.edu.udea.aslan.materias.dominio.Materia;
 import co.edu.udea.aslan.materias.dominio.MateriaDuplicadaException;
 import co.edu.udea.aslan.materias.dominio.MateriaNoEncontradaException;
 import co.edu.udea.aslan.materias.dominio.NombreObligatorioException;
+import co.edu.udea.aslan.materias.dominio.Prioridad;
+import co.edu.udea.aslan.materias.dominio.Tema;
+import co.edu.udea.aslan.shared.aplicacion.IPublicadorEventos;
+import co.edu.udea.aslan.shared.dominio.EventoTemaEliminado;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -29,11 +36,14 @@ class ServicioMateriasTest {
     @Mock
     private IMateriaRepositorio materias;
 
+    @Mock
+    private IPublicadorEventos publicador;
+
     private ServicioMaterias servicio;
 
     @BeforeEach
     void preparar() {
-        servicio = new ServicioMaterias(materias);
+        servicio = new ServicioMaterias(materias, publicador);
     }
 
     @Test
@@ -95,6 +105,29 @@ class ServicioMateriasTest {
         assertThatThrownBy(() -> servicio.archivarMateria(estudiante, ajena.getId()))
                 .isInstanceOf(MateriaNoEncontradaException.class);
         verify(materias, never()).guardar(any());
+    }
+
+    @Test
+    void hu15EliminarMateriaConfirmadaBorraTemasYPublicaEventos() {
+        Materia materia = existente();
+        Tema tema = Tema.nuevo("Óptica", EstadoTema.PENDIENTE, Prioridad.ALTA, null, "");
+        materia.agregarTema(tema);
+
+        servicio.eliminarMateria(estudiante, materia.getId(), true);
+
+        verify(materias).eliminar(materia.getId());
+        verify(publicador).publicar(new EventoTemaEliminado(estudiante, tema.getId()));
+    }
+
+    @Test
+    void hu15SinConfirmarConTemasPendientesNoEliminaNada() {
+        Materia materia = existente();
+        materia.agregarTema(Tema.nuevo("Óptica", EstadoTema.PENDIENTE, Prioridad.ALTA, null, ""));
+
+        assertThatThrownBy(() -> servicio.eliminarMateria(estudiante, materia.getId(), false))
+                .isInstanceOf(EliminacionRequiereConfirmacionException.class);
+        verify(materias, never()).eliminar(any());
+        verifyNoInteractions(publicador);
     }
 
     private Materia existente() {

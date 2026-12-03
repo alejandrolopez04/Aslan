@@ -1,5 +1,4 @@
 import { deleteJson, getJson, patchJson, postJson, putJson, unwrap } from "./http";
-import { readOwned, writeOwned } from "./localStore";
 
 export type SubjectColor = "red" | "blue" | "green" | "amber" | "purple";
 export type SubjectIcon = "book" | "code" | "science" | "language" | "calculator";
@@ -93,30 +92,6 @@ function toSubject(subject: ApiSubject): Subject {
   };
 }
 
-// HU15 aún no tiene endpoint. Las materias eliminadas se guardan en el navegador
-// y se ocultan de lo que devuelve el API, para que no reaparezcan al volver a consultar.
-type CatalogChanges = {
-  deletedSubjects: string[];
-};
-
-const CHANGES_KEY = "catalogo-cambios";
-const emptyChanges = (): CatalogChanges => ({ deletedSubjects: [] });
-
-function loadChanges(): CatalogChanges {
-  return { ...emptyChanges(), ...readOwned<Partial<CatalogChanges>>(CHANGES_KEY, {}) };
-}
-
-function saveChanges(update: (changes: CatalogChanges) => void) {
-  const changes = loadChanges();
-  update(changes);
-  writeOwned(CHANGES_KEY, changes);
-}
-
-function applyChanges(fromApi: Subject[]): Subject[] {
-  const deletedSubjects = new Set(loadChanges().deletedSubjects);
-  return fromApi.filter((subject) => !deletedSubjects.has(subject.id));
-}
-
 function toApiSubject(input: SubjectInput) {
   return { nombre: input.name, color: input.color, icono: input.icon };
 }
@@ -168,7 +143,7 @@ function createSimplePdf(lines: string[]) {
 
 export const catalogGateway: CatalogGateway = {
   async listSubjects(_userId) {
-    return applyChanges(unwrap(await getJson<ApiSubject[]>("/api/materias")).map(toSubject));
+    return unwrap(await getJson<ApiSubject[]>("/api/materias")).map(toSubject);
   },
   async createSubject(_userId, input, confirmDuplicate = false) {
     return toSubject(unwrap(await postJson<ApiSubject>("/api/materias", {
@@ -184,9 +159,8 @@ export const catalogGateway: CatalogGateway = {
     return toSubject(unwrap(await patchJson<ApiSubject>(`/api/materias/${subjectId}/${action}`)));
   },
   async deleteSubject(subjectId) {
-    saveChanges((changes) => {
-      changes.deletedSubjects.push(subjectId);
-    });
+    // La pantalla ya advirtió sobre los temas asociados y el estudiante confirmó (HU15).
+    unwrap(await deleteJson<void>(`/api/materias/${subjectId}?confirmado=true`));
   },
   async createTopic(subjectId, input) {
     return toTopic(unwrap(await postJson<ApiTopic>(`/api/materias/${subjectId}/temas`, toApiTopic(input))));

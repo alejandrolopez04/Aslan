@@ -1,6 +1,7 @@
 package co.edu.udea.aslan.materias.api;
 
 import co.edu.udea.aslan.materias.aplicacion.ServicioMaterias;
+import co.edu.udea.aslan.materias.dominio.EliminacionRequiereConfirmacionException;
 import co.edu.udea.aslan.materias.dominio.EstadoTema;
 import co.edu.udea.aslan.materias.dominio.Materia;
 import co.edu.udea.aslan.materias.dominio.MateriaDuplicadaException;
@@ -28,8 +29,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -145,6 +149,28 @@ class MateriasControllerTest {
         mockMvc.perform(patch("/api/materias/{id}/reactivar", materia.getId()).header("Authorization", TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.archivada").value(false));
+    }
+
+    @Test
+    void hu15EliminarMateriaConfirmadaDevuelve204() throws Exception {
+        UUID materiaId = UUID.randomUUID();
+
+        mockMvc.perform(delete("/api/materias/{id}", materiaId).param("confirmado", "true")
+                        .header("Authorization", TOKEN))
+                .andExpect(status().isNoContent());
+        verify(servicio).eliminarMateria(estudiante, materiaId, true);
+    }
+
+    @Test
+    void hu15EliminarSinConfirmarConTemasPendientesAdvierte() throws Exception {
+        UUID materiaId = UUID.randomUUID();
+        doThrow(new EliminacionRequiereConfirmacionException(2))
+                .when(servicio).eliminarMateria(estudiante, materiaId, false);
+
+        mockMvc.perform(delete("/api/materias/{id}", materiaId).header("Authorization", TOKEN))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("ELIMINACION_REQUIERE_CONFIRMACION"))
+                .andExpect(jsonPath("$.detalles.temasPendientes").value(2));
     }
 
     @Test
