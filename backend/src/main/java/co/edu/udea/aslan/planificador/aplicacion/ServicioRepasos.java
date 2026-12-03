@@ -4,6 +4,7 @@ import co.edu.udea.aslan.materias.aplicacion.IConsultaCatalogo;
 import co.edu.udea.aslan.planificador.dominio.IAlgoritmoRepaso;
 import co.edu.udea.aslan.planificador.dominio.IRepasoRepositorio;
 import co.edu.udea.aslan.planificador.dominio.Repaso;
+import co.edu.udea.aslan.planificador.dominio.RepasoNoEncontradoException;
 import co.edu.udea.aslan.shared.dominio.EventoTemaCompletado;
 import co.edu.udea.aslan.shared.dominio.EventoTemaEliminado;
 import org.springframework.context.event.EventListener;
@@ -41,6 +42,24 @@ public class ServicioRepasos {
                 .toList();
     }
 
+    @Transactional
+    public ResultadoCalificacion calificar(UUID estudianteId, UUID repasoId, int calificacion) {
+        Repaso repaso = buscar(estudianteId, repasoId);
+        Repaso siguiente = repaso.calificar(calificacion, LocalDate.now(reloj), algoritmo);
+        repasos.guardar(repaso);
+        repasos.guardar(siguiente);
+        NombresCatalogo nombres = NombresCatalogo.de(catalogo, estudianteId);
+        return new ResultadoCalificacion(RepasoConsultado.de(repaso, nombres), RepasoConsultado.de(siguiente, nombres));
+    }
+
+    @Transactional
+    public RepasoConsultado dejarSinCalificar(UUID estudianteId, UUID repasoId) {
+        Repaso repaso = buscar(estudianteId, repasoId);
+        repaso.dejarSinCalificar();
+        repasos.guardar(repaso);
+        return RepasoConsultado.de(repaso, NombresCatalogo.de(catalogo, estudianteId));
+    }
+
     @EventListener
     @Transactional
     public void alCompletarTema(EventoTemaCompletado evento) {
@@ -56,5 +75,11 @@ public class ServicioRepasos {
         repasos.listarPorTema(evento.temaId()).stream()
                 .filter(Repaso::estaPendiente)
                 .forEach(repaso -> repasos.eliminar(repaso.getId()));
+    }
+
+    private Repaso buscar(UUID estudianteId, UUID repasoId) {
+        return repasos.buscarPorId(repasoId)
+                .filter(repaso -> repaso.perteneceA(estudianteId))
+                .orElseThrow(RepasoNoEncontradoException::new);
     }
 }

@@ -5817,7 +5817,6 @@ export default function App() {
   }
 
   async function handleTopicsDeleted(topicIds: string[]) {
-    await reviewGateway.cancelPending(topicIds)
     await refreshReviews()
     if (weeklyPlan) {
       const sessions = weeklyPlan.sessions.filter(
@@ -5985,15 +5984,16 @@ export default function App() {
       })
   }, [planLoaded, reviews, settings.pomodoroMinutes, subjects, user, weeklyPlan])
 
-  async function scheduleTopicReview(subject: Subject, topic: Topic) {
-    if (await reviewGateway.hasHistory(topic.id)) return
-    const review = await reviewGateway.scheduleInitial({
-      subjectId: subject.id,
-      subjectName: subject.name,
-      topicId: topic.id,
-      topicName: topic.name,
-    })
-    await refreshReviews()
+  // Al completar un tema por primera vez el backend programa su primer repaso (HU27).
+  async function scheduleTopicReview(_subject: Subject, topic: Topic) {
+    if (!user) return
+    const known = new Set(reviews.map((review) => review.id))
+    const updated = await reviewGateway.list(user.id)
+    setReviews(updated)
+    const review = updated.find(
+      (item) => item.topicId === topic.id && !known.has(item.id),
+    )
+    if (!review) return
     if (reviewNotifications) {
       setReviewNotification((current) => {
         const topics =

@@ -7,6 +7,7 @@ import co.edu.udea.aslan.planificador.dominio.EstadoRepaso;
 import co.edu.udea.aslan.planificador.dominio.IRepasoRepositorio;
 import co.edu.udea.aslan.planificador.dominio.IntervaloRepaso;
 import co.edu.udea.aslan.planificador.dominio.Repaso;
+import co.edu.udea.aslan.planificador.dominio.RepasoNoEncontradoException;
 import co.edu.udea.aslan.shared.dominio.EventoTemaCompletado;
 import co.edu.udea.aslan.shared.dominio.EventoTemaEliminado;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,9 +24,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -79,10 +82,57 @@ class ServicioRepasosTest {
     }
 
     @Test
+    void calificarRegistraLaNotaYProgramaElSiguienteSegunElFactor() {
+        Repaso repaso = repaso(new IntervaloRepaso(6, 2.6, 2));
+        when(repasos.buscarPorId(repaso.getId())).thenReturn(Optional.of(repaso));
+
+        ResultadoCalificacion resultado = servicio.calificar(estudiante, repaso.getId(), 5);
+
+        assertThat(resultado.completado().repaso().getCalificacion()).contains(5);
+        assertThat(resultado.siguiente().repaso().getIntervalo()).isEqualTo(new IntervaloRepaso(16, 2.7, 3));
+        assertThat(resultado.siguiente().repaso().getFechaProgramada()).isEqualTo(HOY.plusDays(16));
+        assertThat(resultado.siguiente().materia()).isEqualTo("Física");
+        assertThat(resultado.siguiente().tema()).isEqualTo("Óptica");
+        verify(repasos).guardar(repaso);
+        verify(repasos).guardar(resultado.siguiente().repaso());
+    }
+
+    @Test
+    void calificacionBajaAcortaElSiguienteIntervalo() {
+        Repaso repaso = repaso(new IntervaloRepaso(16, 2.7, 3));
+        when(repasos.buscarPorId(repaso.getId())).thenReturn(Optional.of(repaso));
+
+        ResultadoCalificacion resultado = servicio.calificar(estudiante, repaso.getId(), 1);
+
+        assertThat(resultado.siguiente().repaso().getFechaProgramada()).isEqualTo(HOY.plusDays(1));
+    }
+
+    @Test
+    void repasoSinCalificarMantieneElIntervaloYQuedaPendiente() {
+        Repaso repaso = repaso(new IntervaloRepaso(6, 2.6, 2));
+        when(repasos.buscarPorId(repaso.getId())).thenReturn(Optional.of(repaso));
+
+        RepasoConsultado consultado = servicio.dejarSinCalificar(estudiante, repaso.getId());
+
+        assertThat(consultado.repaso().getEstado()).isEqualTo(EstadoRepaso.PENDIENTE_CALIFICAR);
+        assertThat(consultado.repaso().getIntervalo()).isEqualTo(new IntervaloRepaso(6, 2.6, 2));
+        verify(repasos).guardar(repaso);
+    }
+
+    @Test
+    void elRepasoDeOtroEstudianteNoSeEncuentra() {
+        Repaso repaso = repaso(new IntervaloRepaso(1, 2.5, 1));
+        when(repasos.buscarPorId(repaso.getId())).thenReturn(Optional.of(repaso));
+
+        assertThatThrownBy(() -> servicio.calificar(UUID.randomUUID(), repaso.getId(), 4))
+                .isInstanceOf(RepasoNoEncontradoException.class);
+    }
+
+    @Test
     void alEliminarElTemaCancelaSusRepasosPendientes() {
         Repaso pendiente = repaso(new IntervaloRepaso(6, 2.6, 2));
-        Repaso realizado = new Repaso(UUID.randomUUID(), estudiante, materia, tema, HOY,
-                new IntervaloRepaso(1, 2.5, 1), EstadoRepaso.COMPLETADO, 4, HOY);
+        Repaso realizado = repaso(new IntervaloRepaso(1, 2.5, 1));
+        realizado.calificar(4, HOY, new AlgoritmoSM2());
         when(repasos.listarPorTema(tema)).thenReturn(List.of(pendiente, realizado));
 
         servicio.alEliminarTema(new EventoTemaEliminado(estudiante, tema));

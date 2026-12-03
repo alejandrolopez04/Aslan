@@ -7,15 +7,18 @@ import java.util.UUID;
 
 public class Repaso {
 
+    static final int CALIFICACION_MINIMA = 1;
+    static final int CALIFICACION_MAXIMA = 5;
+
     private final UUID id;
     private final UUID estudianteId;
     private final UUID materiaId;
     private final UUID temaId;
     private final LocalDate fechaProgramada;
     private final IntervaloRepaso intervalo;
-    private final EstadoRepaso estado;
-    private final Integer calificacion;
-    private final LocalDate fechaRealizacion;
+    private EstadoRepaso estado;
+    private Integer calificacion;
+    private LocalDate fechaRealizacion;
 
     public Repaso(UUID id, UUID estudianteId, UUID materiaId, UUID temaId, LocalDate fechaProgramada,
                   IntervaloRepaso intervalo, EstadoRepaso estado, Integer calificacion, LocalDate fechaRealizacion) {
@@ -33,6 +36,26 @@ public class Repaso {
     public static Repaso programarPrimero(UUID estudianteId, UUID materiaId, UUID temaId, LocalDate hoy,
                                           IAlgoritmoRepaso algoritmo) {
         return programar(estudianteId, materiaId, temaId, hoy, algoritmo.inicial());
+    }
+
+    public Repaso calificar(int nota, LocalDate hoy, IAlgoritmoRepaso algoritmo) {
+        if (estado == EstadoRepaso.COMPLETADO) {
+            throw new RepasoYaCalificadoException();
+        }
+        if (nota < CALIFICACION_MINIMA || nota > CALIFICACION_MAXIMA) {
+            throw new CalificacionInvalidaException();
+        }
+        calificacion = nota;
+        estado = EstadoRepaso.COMPLETADO;
+        fechaRealizacion = hoy;
+        return programar(estudianteId, materiaId, temaId, hoy, algoritmo.siguiente(intervalo, nota));
+    }
+
+    public void dejarSinCalificar() {
+        if (estado == EstadoRepaso.COMPLETADO) {
+            throw new RepasoYaCalificadoException();
+        }
+        estado = EstadoRepaso.PENDIENTE_CALIFICAR;
     }
 
     public boolean estaPendiente() {
