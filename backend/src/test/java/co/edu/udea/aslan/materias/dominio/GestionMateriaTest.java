@@ -102,4 +102,17 @@ class GestionMateriaTest {
 
         assertThat(materia.calcularProgreso()).isEqualTo(0.5);
     }
+
+    @Test
+    void hu32MateriaCriticaConAvanceBajoYAlMenosDosTemas() {
+        materia.agregarTema(Tema.nuevo("Óptica", EstadoTema.PENDIENTE, Prioridad.ALTA, null, ""));
+        assertThat(materia.estaEnEstadoCritico()).isFalse();
+
+        materia.agregarTema(Tema.nuevo("Ondas", EstadoTema.PENDIENTE, Prioridad.ALTA, null, ""));
+        materia.agregarTema(Tema.nuevo("Calor", EstadoTema.COMPLETADO, Prioridad.ALTA, null, ""));
+        assertThat(materia.estaEnEstadoCritico()).isTrue();
+
+        materia.agregarTema(Tema.nuevo("Luz", EstadoTema.COMPLETADO, Prioridad.ALTA, null, ""));
+        assertThat(materia.estaEnEstadoCritico()).isFalse();
+    }
 }

@@ -22,7 +22,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Service
-public class ServicioPlanSemanal {
+public class ServicioPlanSemanal implements IConsultaPlan {
 
     private final IPlanRepositorio planes;
     private final IRepasoRepositorio repasos;
@@ -89,6 +89,14 @@ public class ServicioPlanSemanal {
         PlanSemanal plan = planActual(estudianteId);
         plan.vaciar();
         planes.guardar(plan);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ResumenPlan resumirSemanaActual(UUID estudianteId) {
+        return planes.buscarPorSemana(estudianteId, PlanSemanal.inicioDeSemana(LocalDate.now(reloj)))
+                .map(plan -> new ResumenPlan(plan.getSesiones().size(), (int) plan.contarRealizadas()))
+                .orElse(new ResumenPlan(0, 0));
     }
 
     private Optional<PlanSemanal> generar(UUID estudianteId, LocalDate hoy) {

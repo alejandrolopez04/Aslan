@@ -181,6 +181,14 @@ class ServicioPlanSemanalTest {
                 .isInstanceOf(PlanNoEncontradoException.class);
     }
 
+    @Test
+    void elResumenComparaLoPlanificadoConLoRealizado() {
+        PlanSemanal plan = planConUnaSesion();
+        plan.registrarEstudioRealizado(tema, MIERCOLES);
+
+        assertThat(servicio(MIERCOLES).resumirSemanaActual(estudiante)).isEqualTo(new ResumenPlan(1, 1));
+    }
+
     private PlanSemanal planConUnaSesion() {
         PlanSemanal plan = new GeneradorPlan().generar(new ContextoPlan(estudiante, MIERCOLES, Instant.now(), 25, null),
                 List.of(new TemaPlanificable(materia, tema, "ALTA", false, null)), List.of()).orElseThrow();

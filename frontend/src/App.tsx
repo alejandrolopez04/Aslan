@@ -49,7 +49,6 @@ import {
   type WeeklyPlan,
 } from "./services/planner"
 import { reviewGateway, type Review } from "./services/reviews"
-import { setStorageOwner } from "./services/localStore"
 import {
   analyticsGateway,
   type ActivitySummary,
@@ -1303,7 +1302,7 @@ function HomeScreen({
   const [summaryExportOpen, setSummaryExportOpen] = useState(false)
 
   useEffect(() => {
-    analyticsGateway.getDashboard(user.id, subjects, plan).then(setData)
+    analyticsGateway.getDashboard(user.id).then(setData)
   }, [activityVersion, plan, subjects, user.id])
 
   if (!data)
@@ -5811,7 +5810,6 @@ export default function App() {
   const [logoutOpen, setLogoutOpen] = useState(false)
 
   function startSession(loggedUser: User) {
-    setStorageOwner(loggedUser.id)
     setUser(loggedUser)
     setRoute("home")
   }
@@ -6020,7 +6018,6 @@ export default function App() {
   }
 
   function resetSession() {
-    setStorageOwner(null)
     setUser(null)
     setActiveSession(null)
     setSummary(null)
@@ -6206,7 +6203,6 @@ export default function App() {
           onProfile={() => navigate("profile")}
           onLogout={requestLogout}
           onFinished={async (result) => {
-            await analyticsGateway.recordSession(user.id, result)
             setActivityVersion((current) => current + 1)
             setSummary(result)
             setActiveSession(null)

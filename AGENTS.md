@@ -31,9 +31,10 @@ Asistente de estudio para universitarios: organiza materias y temas, guía sesio
 │       │   ├── usuarios/      # HU01–HU04
 │       │   ├── materias/      # HU13–HU19
 │       │   ├── sesiones/      # HU05–HU09
-│       │   ├── planificador/  # HU22–HU25 (aún no existe)
+│       │   ├── planificador/  # HU22–HU24, HU27, HU30 (plan semanal y repasos SM-2)
+│       │   ├── tablero/       # HU32 (solo consulta otros módulos por sus interfaces)
 │       │   └── ia/            # IModeloPredictivo + ModeloPorReglas
-│       ├── main/resources/db/migration/   # V1__usuarios.sql … V6__modelo_por_reglas.sql
+│       ├── main/resources/db/migration/   # V1__usuarios.sql … V9__planes_semanales.sql
 │       └── test/java/…        # mismas carpetas + AslanLocalApplication (Postgres embebido)
 ├── frontend/
 │   └── src/
@@ -86,7 +87,7 @@ Cada módulo tiene cuatro paquetes:
 
 ### Base de datos
 
-- El esquema **solo** cambia con migraciones Flyway nuevas: `V7__descripcion.sql`, `V8__…`. **Nunca edites una migración que ya existe.**
+- El esquema **solo** cambia con migraciones Flyway nuevas: `V10__descripcion.sql`, `V11__…`. **Nunca edites una migración que ya existe.**
 - Ids `UUID`, fechas con zona en `TIMESTAMPTZ`.
 - `application.yml` tiene `ddl-auto: update` (deuda técnica 7.2-F); el objetivo es `validate`. No dependas de que Hibernate cree tablas.
 
@@ -96,7 +97,7 @@ Cada módulo tiene cuatro paquetes:
 - **Gateways (`src/services/*.ts`):** cada área define una interfaz (`AuthGateway`, `CatalogGateway`, `StudyGateway`, `PlannerGateway`, `ReviewGateway`, `AnalyticsGateway`, `NotificationGateway`) y una implementación. `App.tsx` solo usa las interfaces. **Toda llamada al API va en un gateway**, nunca en un componente.
 - `services/http.ts`: `getJson`, `postJson`, `putJson`, `patchJson`, `unwrap` (lanza `ApiFailure` con `{codigo, mensaje}`), el token en memoria (`setAuthToken`) y el manejador de 401. URL base: `VITE_API_URL` (por defecto `http://localhost:8080`).
 - **El front está en inglés y el API en español.** Los gateways traducen: `Subject`/`materia`, `Topic`/`tema`, `"En progreso"`/`EN_PROGRESO`, etc. No cambies los nombres del front para que coincidan con el API.
-- **Persistencia temporal:** las HU que aún no tienen endpoint guardan sus datos en el navegador mediante `services/localStore.ts` (`readOwned`/`writeOwned`, claves separadas por usuario con `setStorageOwner`). Al conectar una HU con el backend, borra su capa local en el gateway (ver la sección 8).
+- **Sin persistencia local:** todas las HU del v1 y v2 guardan sus datos en el backend. Las pantallas del v3 usan datos simulados; cuando se implementen, su gateway debe llamar al API (no vuelvas a guardar datos de HU en `localStorage`).
 - Cuidado con los apóstrofes en strings de JSX (usa comillas dobles) y con cerrar bien las etiquetas: un error ahí rompe el build.
 - `vite.config.ts` importa `frontend/.figma/make/site.json`, que no está versionado; si no existe, el front no compila (ver `README.md`).
 
@@ -121,30 +122,13 @@ Cada módulo tiene cuatro paquetes:
 
 ## 8. Estado actual (diciembre 2026)
 
-**Front y back conectados:** HU01 Registrarse, HU02 Iniciar sesión, HU03 Cerrar sesión, HU05 Iniciar sesión de estudio, HU06 Configurar Pomodoro, HU07 Ejecutar Pomodoro, HU09 Finalizar sesión, HU13 Ingresar materia, HU16 Ingresar temas.
+**Front y back conectados:** HU01–HU09, HU13–HU19, HU22–HU24, HU27, HU30 y HU32. El detalle de endpoints y reglas está en la sección 8 del `README.md`.
 
-**Solo front (datos en `localStorage`, falta el backend)** – prioridad del Release v2, en este orden sugerido:
-
-| HU | Historia | Endpoint | Gateway |
-|---|---|---|---|
-| HU17 | Gestionar temas (**prioridad A**) | `PUT /api/temas/{id}`, `PATCH /api/temas/{id}/estado` | `catalogGateway.updateTopic` |
-| HU18 | Eliminar temas | `DELETE /api/temas/{id}` + nuevo `EventoTemaEliminado` | `catalogGateway.deleteTopic` |
-| HU14 | Gestionar materias | `PUT /api/materias/{id}`, `PATCH …/archivar`, `PATCH …/reactivar` | `catalogGateway.updateSubject`, `setSubjectArchived` |
-| HU15 | Eliminar materias | `DELETE /api/materias/{id}` (cascada de temas y repasos) | `catalogGateway.deleteSubject` |
-| HU04 | Gestionar perfil | `GET/PUT /api/perfil` | `authGateway.updateProfile` |
-| HU08 | Registrar pausa | `POST /api/sesiones/{id}/pausas` | `studyGateway.saveInterruption` |
-| HU19 | Progreso por materia | `GET /api/materias` ya devuelve `progreso`; falta "en riesgo" | El front calcula su propio progreso |
-| HU27 | Programar repasos (SM-2) | `GET /api/repasos`* | `reviewGateway.*` |
-| HU30 | Calificar repaso | `POST /api/repasos/{id}/calificacion`* | `reviewGateway.rate`, `leaveUnrated` |
-| HU22 | Generar plan | `POST /api/planes/semana-actual` | `plannerGateway.generate`, `load` |
-| HU23 / HU24 | Gestionar y eliminar plan | `PATCH/DELETE /api/planes/semana-actual/sesiones/{id}`* | `plannerGateway.save`, `clear` |
-| HU32 | Tablero | `GET /api/tablero`* | `analyticsGateway.*` |
-
-\* Endpoint propuesto, no definido todavía en el backlog. Los detalles de cada HU están en la sección 8 del `README.md`.
+Comunicación entre módulos: `materias` publica `EventoTemaCompletado` (crea el primer repaso) y `EventoTemaEliminado` (cancela repasos y quita sesiones del plan); `sesiones` publica `EventoSesionFinalizada` (marca realizada la sesión del plan). Las consultas cruzadas usan `IConsultaTemas`, `IConsultaCatalogo`, `IConsultaProgreso` (materias), `IConsultaHabitosEstudio`, `IConsultaActividad` (sesiones) e `IConsultaPlan` (planificador).
 
 **Release v3 o posterior (no implementar sin que se pida):** HU10–HU12 (monitoreo y ajuste con IA), HU20, HU21, HU25, HU26, HU28, HU29, HU31, HU33–HU38. Sus pantallas existen en el front con datos simulados.
 
-**Deuda técnica conocida:** `ddl-auto: update` (debería ser `validate`); `ServicioAutenticacion` hace demasiadas tareas (separar el registro); falta un índice único para evitar dos sesiones de estudio abiertas a la vez; `frontend/.figma/` no está versionado.
+**Deuda técnica conocida:** `ddl-auto: update` (debería ser `validate`); `ServicioAutenticacion` hace demasiadas tareas (separar el registro); falta un índice único para evitar dos sesiones de estudio abiertas a la vez; `frontend/.figma/` no está versionado; `Materia`, `PlanSemanal` y `SesionEstudio` superan los 10 métodos públicos (agregados con muchas reglas: evaluar extraer objetos de valor).
 
 ## 9. Comandos
 

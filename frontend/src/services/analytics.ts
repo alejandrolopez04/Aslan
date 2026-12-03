@@ -1,7 +1,4 @@
-import type { Subject } from "./catalog";
-import type { WeeklyPlan } from "./planner";
-import { readOwned, writeOwned } from "./localStore";
-import type { SessionSummary } from "./study";
+import { getJson, unwrap } from "./http";
 
 export type ConcentrationPoint = { label: string; value: number };
 export type SubjectProgressMetric = {
@@ -46,17 +43,27 @@ export type DashboardData = {
 };
 
 export interface AnalyticsGateway {
-  getDashboard(userId: string, subjects: Subject[], plan: WeeklyPlan | null): Promise<DashboardData>;
-  recordSession(userId: string, summary: SessionSummary): Promise<void>;
+  getDashboard(userId: string): Promise<DashboardData>;
   exportDashboard(data: DashboardData, format: "pdf" | "csv" | "json"): Promise<Blob>;
   exportSummaries(summaries: ActivitySummary[], format: "pdf" | "csv" | "json"): Promise<Blob>;
 }
 
-// HU32 aún no tiene endpoint: el tablero se calcula con las sesiones finalizadas,
-// que se guardan en el navegador por usuario.
-type RecordedSession = SessionSummary & { day: string };
-const SESSIONS_KEY = "sesiones-registradas";
-const WEEKDAY_LABELS = ["D", "L", "M", "X", "J", "V", "S"];
+type ApiPoint = { etiqueta: string; valor: number };
+type ApiDay = { fecha: string; minutos: number; sesiones: number; pausas: number; concentracion: number | null };
+type ApiDashboard = {
+  hayActividad: boolean;
+  concentracionSemanal: ApiPoint[];
+  concentracionMensual: ApiPoint[];
+  materias: Array<{ materiaId: string; nombre: string; progreso: number; vencidos: number; critica: boolean }>;
+  sesionesPlanificadas: number;
+  sesionesRealizadas: number;
+  rachaActual: number;
+  rachaMaxima: number;
+  minutosSemana: number;
+  actividad: ApiDay[];
+};
+
+const DAYS_SHOWN = 7;
 
 function localKey(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -74,59 +81,32 @@ function dayKey(offset: number) {
   return localKey(date);
 }
 
-function nextDayKey(key: string) {
-  const date = dateFromKey(key);
-  date.setDate(date.getDate() + 1);
-  return localKey(date);
-}
-
 function weekStartOffset() {
   return -((new Date().getDay() + 6) % 7);
 }
 
-function loadSessions(): RecordedSession[] {
-  return readOwned<RecordedSession[]>(SESSIONS_KEY, []);
+function toPoint(point: ApiPoint): ConcentrationPoint {
+  return { label: point.etiqueta, value: point.valor };
 }
 
-function average(values: number[]) {
-  return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
+function daysBetween(days: ApiDay[], from: string, to: string) {
+  return days.filter((day) => day.sesiones > 0 && day.fecha >= from && day.fecha <= to);
 }
 
-function concentrations(sessions: RecordedSession[]) {
-  return sessions
-    .map((session) => session.averageConcentration)
-    .filter((value): value is number => value !== null && value !== undefined);
+function weightedConcentration(days: ApiDay[]) {
+  const measured = days.filter((day) => day.concentracion !== null);
+  const sessions = measured.reduce((sum, day) => sum + day.sesiones, 0);
+  if (!sessions) return 0;
+  return Math.round(measured.reduce((sum, day) => sum + (day.concentracion ?? 0) * day.sesiones, 0) / sessions);
 }
 
-function sessionsBetween(sessions: RecordedSession[], from: string, to: string) {
-  return sessions.filter((session) => session.day >= from && session.day <= to);
-}
-
-function streaks(sessions: RecordedSession[]) {
-  const days = new Set(sessions.map((session) => session.day));
-  let current = 0;
-  let offset = days.has(dayKey(0)) ? 0 : -1;
-  while (days.has(dayKey(offset))) {
-    current += 1;
-    offset -= 1;
-  }
-  let max = 0;
-  let run = 0;
-  let previous: string | null = null;
-  [...days].sort().forEach((day) => {
-    run = previous && nextDayKey(previous) === day ? run + 1 : 1;
-    max = Math.max(max, run);
-    previous = day;
-  });
-  return { current, max: Math.max(max, current) };
-}
-
-function insightFor(sessions: RecordedSession[]) {
-  const concentration = average(concentrations(sessions));
-  const pauses = sessions.reduce((sum, session) => sum + session.interruptions, 0);
-  if (pauses > sessions.length * 2) return "Las pausas frecuentes redujeron tu concentración.";
-  if (concentration !== null && concentration >= 75) return "Mantuviste una concentración alta y estable.";
-  if (concentration !== null && concentration < 60) return "Prueba bloques más cortos para sostener la concentración.";
+function insightFor(days: ApiDay[]) {
+  const sessions = days.reduce((sum, day) => sum + day.sesiones, 0);
+  const pauses = days.reduce((sum, day) => sum + day.pausas, 0);
+  const concentration = weightedConcentration(days);
+  if (pauses > sessions * 2) return "Las pausas frecuentes redujeron tu concentración.";
+  if (concentration >= 75) return "Mantuviste una concentración alta y estable.";
+  if (concentration < 60) return "Prueba bloques más cortos para sostener la concentración.";
   return "Completaste tus bloques de estudio con un ritmo constante.";
 }
 
@@ -136,7 +116,7 @@ function summaryOf(
   dateLabel: string,
   periodStart: string,
   periodEnd: string,
-  sessions: RecordedSession[],
+  days: ApiDay[],
 ): ActivitySummary {
   return {
     id,
@@ -144,11 +124,11 @@ function summaryOf(
     dateLabel,
     periodStart,
     periodEnd,
-    minutes: sessions.reduce((sum, session) => sum + session.elapsedMinutes, 0),
-    sessions: sessions.length,
-    concentration: average(concentrations(sessions)) ?? 0,
+    minutes: days.reduce((sum, day) => sum + day.minutos, 0),
+    sessions: days.reduce((sum, day) => sum + day.sesiones, 0),
+    concentration: weightedConcentration(days),
     completedTopics: 0,
-    insight: insightFor(sessions),
+    insight: insightFor(days),
   };
 }
 
@@ -158,12 +138,12 @@ function dailyLabel(offset: number, key: string) {
   return dateFromKey(key).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "short" });
 }
 
-function buildSummaries(sessions: RecordedSession[]): ActivitySummary[] {
+function buildSummaries(days: ApiDay[]): ActivitySummary[] {
   const daily: ActivitySummary[] = [];
-  for (let offset = 0; offset > -7; offset -= 1) {
+  for (let offset = 0; offset > -DAYS_SHOWN; offset -= 1) {
     const key = dayKey(offset);
-    const daySessions = sessionsBetween(sessions, key, key);
-    if (daySessions.length) daily.push(summaryOf(`daily_${key}`, "daily", dailyLabel(offset, key), key, key, daySessions));
+    const dayItems = daysBetween(days, key, key);
+    if (dayItems.length) daily.push(summaryOf(`daily_${key}`, "daily", dailyLabel(offset, key), key, key, dayItems));
   }
   const thisWeekStart = dayKey(weekStartOffset());
   const lastWeekStart = dayKey(weekStartOffset() - 7);
@@ -172,7 +152,7 @@ function buildSummaries(sessions: RecordedSession[]): ActivitySummary[] {
     { id: `weekly_${thisWeekStart}`, label: "Esta semana", from: thisWeekStart, to: dayKey(0) },
     { id: `weekly_${lastWeekStart}`, label: "Semana anterior", from: lastWeekStart, to: lastWeekEnd },
   ]
-    .map((week) => ({ week, items: sessionsBetween(sessions, week.from, week.to) }))
+    .map((week) => ({ week, items: daysBetween(days, week.from, week.to) }))
     .filter(({ items }) => items.length)
     .map(({ week, items }) => summaryOf(week.id, "weekly", week.label, week.from, week.to, items));
   return [...daily, ...weekly];
@@ -204,68 +184,36 @@ function pdfFromLines(lines: string[]) {
   return `${pdf}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
 }
 
-function subjectMetrics(subjects: Subject[] | undefined): SubjectProgressMetric[] {
-  const safeSubjects = Array.isArray(subjects) ? subjects : [];
-  return safeSubjects.filter((subject) => subject && !subject.archived).map((subject) => {
-    const topics = Array.isArray(subject.topics) ? subject.topics : [];
-    const completed = topics.filter((topic) => topic.status === "Completado").length;
-    const progress = topics.length ? Math.round((completed / topics.length) * 100) : 0;
-    const overdue = topics.filter((topic) =>
-      topic.status !== "Completado" && topic.dueDate && topic.dueDate < new Date().toISOString().slice(0, 10),
-    ).length;
-    return {
-      subjectId: subject.id,
-      name: subject.name,
-      progress,
-      overdue,
-      critical: topics.length >= 2 && progress < 35,
-    };
-  });
-}
-
 function toCsv(rows: string[][]) {
   return rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\n");
 }
 
 export const analyticsGateway: AnalyticsGateway = {
-  async getDashboard(_userId, subjects, plan) {
-    const sessions = loadSessions();
-    const weekly = Array.from({ length: 7 }, (_, index) => dayKey(index - 6))
-      .map((key) => ({
-        label: WEEKDAY_LABELS[dateFromKey(key).getDay()],
-        value: average(concentrations(sessionsBetween(sessions, key, key))),
-      }))
-      .filter((point): point is ConcentrationPoint => point.value !== null);
-    const monthly = Array.from({ length: 4 }, (_, index) => {
-      const end = -7 * (3 - index);
-      return {
-        label: `S${index + 1}`,
-        value: average(concentrations(sessionsBetween(sessions, dayKey(end - 6), dayKey(end)))),
-      };
-    }).filter((point): point is ConcentrationPoint => point.value !== null);
-    const { current, max } = streaks(sessions);
-    const planSessions = Array.isArray(plan?.sessions) ? plan.sessions : [];
+  async getDashboard(_userId) {
+    const api = unwrap(await getJson<ApiDashboard>("/api/tablero"));
     return {
-      hasActivity: sessions.length > 0,
-      concentrationWeekly: weekly,
-      concentrationMonthly: monthly,
-      subjects: subjectMetrics(subjects),
-      plannedSessions: planSessions.length,
-      completedSessions: planSessions.filter((session) => session.status === "Realizada").length,
-      streakCurrent: current,
-      streakMax: max,
-      totalMinutesThisWeek: sessionsBetween(sessions, dayKey(weekStartOffset()), dayKey(0))
-        .reduce((sum, session) => sum + session.elapsedMinutes, 0),
-      activityDays: Array.from({ length: 7 }, (_, index) => {
-        const key = dayKey(index - 6);
-        const minutes = sessionsBetween(sessions, key, key).reduce((sum, session) => sum + session.elapsedMinutes, 0);
-        return { date: key, hadActivity: minutes > 0 || sessions.some((session) => session.day === key), minutes };
-      }),
-      summaries: buildSummaries(sessions),
+      hasActivity: api.hayActividad,
+      concentrationWeekly: api.concentracionSemanal.map(toPoint),
+      concentrationMonthly: api.concentracionMensual.map(toPoint),
+      subjects: api.materias.map((subject) => ({
+        subjectId: subject.materiaId,
+        name: subject.nombre,
+        progress: subject.progreso,
+        overdue: subject.vencidos,
+        critical: subject.critica,
+      })),
+      plannedSessions: api.sesionesPlanificadas,
+      completedSessions: api.sesionesRealizadas,
+      streakCurrent: api.rachaActual,
+      streakMax: api.rachaMaxima,
+      totalMinutesThisWeek: api.minutosSemana,
+      activityDays: api.actividad.slice(-DAYS_SHOWN).map((day) => ({
+        date: day.fecha,
+        hadActivity: day.sesiones > 0,
+        minutes: day.minutos,
+      })),
+      summaries: buildSummaries(api.actividad),
     };
-  },
-  async recordSession(_userId, summary) {
-    writeOwned(SESSIONS_KEY, [...loadSessions(), { ...summary, day: dayKey(0) }]);
   },
   async exportDashboard(data, format) {
     if (format === "json") return new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });

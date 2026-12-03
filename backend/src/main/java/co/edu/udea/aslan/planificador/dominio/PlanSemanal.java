@@ -8,6 +8,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 public class PlanSemanal {
@@ -71,8 +72,21 @@ public class PlanSemanal {
         return sesiones.removeIf(sesion -> sesion.esDelTema(temaId) && !sesion.estaRealizada());
     }
 
+    public boolean registrarEstudioRealizado(UUID temaId, LocalDate dia) {
+        Optional<SesionPlanificada> sesion = sesiones.stream()
+                .filter(candidata -> candidata.esDelTema(temaId) && candidata.getFecha().equals(dia)
+                        && !candidata.estaRealizada())
+                .findFirst();
+        sesion.ifPresent(encontrada -> encontrada.cambiarEstado(EstadoSesionPlan.REALIZADA));
+        return sesion.isPresent();
+    }
+
     public boolean estaVacio() {
         return sesiones.isEmpty();
+    }
+
+    public long contarRealizadas() {
+        return sesiones.stream().filter(SesionPlanificada::estaRealizada).count();
     }
 
     LocalDate finDeSemana() {

@@ -109,8 +109,17 @@ class PlanSemanalTest {
     }
 
     @Test
+    void alEstudiarElTemaElDiaPlanificadoLaSesionQuedaRealizada() {
+        assertThat(plan.registrarEstudioRealizado(temaA, LUNES.plusDays(1))).isFalse();
+        assertThat(plan.registrarEstudioRealizado(temaA, LUNES)).isTrue();
+
+        assertThat(sesionA.estaRealizada()).isTrue();
+        assertThat(plan.contarRealizadas()).isEqualTo(1);
+    }
+
+    @Test
     void quitarLasSesionesDeUnTemaConservaLasRealizadas() {
-        plan.cambiarEstadoSesion(sesionA.getId(), EstadoSesionPlan.REALIZADA);
+        plan.registrarEstudioRealizado(temaA, LUNES);
 
         assertThat(plan.quitarSesionesDelTema(temaA)).isFalse();
         assertThat(plan.quitarSesionesDelTema(temaB)).isTrue();

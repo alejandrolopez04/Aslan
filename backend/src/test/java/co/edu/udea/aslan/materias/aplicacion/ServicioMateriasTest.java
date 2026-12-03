@@ -17,6 +17,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,6 +36,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ServicioMateriasTest {
 
+    private static final LocalDate HOY = LocalDate.of(2026, 12, 2);
+
     private final UUID estudiante = UUID.randomUUID();
 
     @Mock
@@ -43,7 +50,8 @@ class ServicioMateriasTest {
 
     @BeforeEach
     void preparar() {
-        servicio = new ServicioMaterias(materias, publicador);
+        Clock reloj = Clock.fixed(Instant.parse("2026-12-02T15:00:00Z"), ZoneOffset.UTC);
+        servicio = new ServicioMaterias(materias, publicador, reloj);
     }
 
     @Test
@@ -128,6 +136,20 @@ class ServicioMateriasTest {
                 .isInstanceOf(EliminacionRequiereConfirmacionException.class);
         verify(materias, never()).eliminar(any());
         verifyNoInteractions(publicador);
+    }
+
+    @Test
+    void hu32ProgresoDeMateriasActivasConVencidosYCriticas() {
+        Materia activa = Materia.crear(estudiante, "Física", "blue", "science");
+        activa.agregarTema(Tema.nuevo("Óptica", EstadoTema.PENDIENTE, Prioridad.ALTA, HOY.minusDays(2), ""));
+        activa.agregarTema(Tema.nuevo("Ondas", EstadoTema.PENDIENTE, Prioridad.ALTA, null, ""));
+        Materia archivada = Materia.crear(estudiante, "Química", "red", "book");
+        archivada.archivar();
+        when(materias.listarPorEstudiante(estudiante)).thenReturn(List.of(activa, archivada));
+
+        List<ProgresoMateria> progreso = servicio.consultarProgreso(estudiante);
+
+        assertThat(progreso).containsExactly(new ProgresoMateria(activa.getId(), "Física", 0, 2, 1, true));
     }
 
     private Materia existente() {

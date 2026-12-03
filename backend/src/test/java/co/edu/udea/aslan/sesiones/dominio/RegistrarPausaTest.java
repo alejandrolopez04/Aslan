@@ -65,12 +65,21 @@ class RegistrarPausaTest {
     }
 
     @Test
-    void elRegistroDeLaSesionCuentaSusPausas() {
+    void lasPausasBajanElIndiceDeConcentracionDelRegistro() {
         sesion.registrarPausa(MotivoPausa.RUIDO_EXTERNO, null, AHORA);
         sesion.registrarPausa(null, null, AHORA);
 
         RegistroSesion registro = sesion.finalizar(true, 600, AHORA).orElseThrow();
 
         assertThat(registro.pausas()).isEqualTo(2);
+        assertThat(registro.indiceConcentracion()).isEqualTo(100 - 2 * 15 - 10);
+    }
+
+    @Test
+    void elIndiceDeConcentracionNoBajaDeCero() {
+        RegistroSesion registro = new RegistroSesion(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), null, AHORA, 25, 1, true, 9);
+
+        assertThat(registro.indiceConcentracion()).isZero();
     }
 }

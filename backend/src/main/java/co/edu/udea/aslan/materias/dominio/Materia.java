@@ -9,6 +9,9 @@ import java.util.UUID;
 
 public class Materia {
 
+    static final double PROGRESO_CRITICO = 0.35;
+    static final int TEMAS_PARA_EVALUAR_CRITICIDAD = 2;
+
     private final UUID id;
     private final UUID estudianteId;
     private String nombre;
@@ -76,6 +79,10 @@ public class Materia {
 
     public long contarEnRiesgo(LocalDate hoy) {
         return temas.stream().filter(tema -> tema.estaEnRiesgo(hoy)).count();
+    }
+
+    public boolean estaEnEstadoCritico() {
+        return temas.size() >= TEMAS_PARA_EVALUAR_CRITICIDAD && calcularProgreso() < PROGRESO_CRITICO;
     }
 
     public boolean perteneceA(UUID estudiante) {

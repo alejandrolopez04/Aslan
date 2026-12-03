@@ -55,7 +55,8 @@ class ModeloPorReglasTest {
     void aprendeDeCadaSesionFinalizada() {
         when(perfiles.buscarPorId(estudiante)).thenReturn(Optional.empty());
 
-        modelo.alFinalizarSesion(new EventoSesionFinalizada(estudiante, UUID.randomUUID(), "LOFI", true, 25,
+        modelo.alFinalizarSesion(new EventoSesionFinalizada(estudiante, UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), "LOFI", true, 25,
                 Instant.now()));
 
         ArgumentCaptor<PerfilAprendizaje> perfil = ArgumentCaptor.forClass(PerfilAprendizaje.class);
