@@ -7,7 +7,7 @@ import java.util.UUID;
 public class Estudiante {
 
     private final UUID id;
-    private final String nombre;
+    private String nombre;
     private final Instant fechaRegistro;
 
     public Estudiante(UUID id, String nombre, Instant fechaRegistro) {
@@ -17,10 +17,18 @@ public class Estudiante {
     }
 
     public static Estudiante registrar(String nombre, Instant ahora) {
+        return new Estudiante(UUID.randomUUID(), validarNombre(nombre), ahora);
+    }
+
+    public void cambiarNombre(String nuevoNombre) {
+        nombre = validarNombre(nuevoNombre);
+    }
+
+    private static String validarNombre(String nombre) {
         if (nombre == null || nombre.isBlank()) {
             throw new IllegalArgumentException("El nombre es obligatorio");
         }
-        return new Estudiante(UUID.randomUUID(), nombre.trim(), ahora);
+        return nombre.trim();
     }
 
     public UUID getId() {

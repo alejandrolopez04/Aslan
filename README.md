@@ -170,7 +170,7 @@ Abre <http://localhost:8443>.
   VITE_API_URL=https://tu-backend.onrender.com
   ```
 - No hay usuarios de ejemplo: crea tu cuenta desde la pantalla de registro. La contraseña debe tener mínimo 8 caracteres, con al menos una letra y un número.
-- Las historias que aún no tienen backend guardan sus datos en el navegador (`localStorage`). Ver la sección 8.
+- Todos los datos de las historias del v1 y del v2 se guardan en el backend. Las pantallas del Release v3 (monitoreo con IA, resúmenes, etc.) siguen con datos simulados.
 
 ---
 
@@ -195,46 +195,33 @@ pnpm exec tsc --noEmit -p .
 
 ## 7. Cómo trabajamos
 
-- Backend por módulos (`usuarios`, `materias`, `sesiones`, `planificador`, `ia`, `shared`), cada uno con los paquetes `dominio`, `aplicacion`, `infraestructura` y `api`. Un módulo no importa el `dominio` ni la `infraestructura` de otro (lo verifica `ReglasArquitecturaTest`).
+- Backend por módulos (`usuarios`, `materias`, `sesiones`, `planificador`, `tablero`, `ia`, `shared`), cada uno con los paquetes `dominio`, `aplicacion`, `infraestructura` y `api`. Un módulo no importa el `dominio` ni la `infraestructura` de otro (lo verifica `ReglasArquitecturaTest`).
 - Nombres del dominio y endpoints en español y en plural: `/api/materias/{id}/temas`. Los errores se devuelven como `{ "codigo": "...", "mensaje": "..." }`.
 - Una rama y un PR por historia: `feat/HU17-gestionar-temas`.
 - Por cada HU: migración Flyway, dominio con pruebas, servicio con pruebas, endpoint y conexión con el front.
-- El esquema de la base de datos solo se cambia con migraciones Flyway (`V7__...sql`, …).
+- El esquema de la base de datos solo se cambia con migraciones Flyway (`V9__...sql`, …).
 - Antes de cerrar una HU, verifica sus escenarios Gherkin uno por uno.
 
 ---
 
-## 8. Release v2 – Historias de prioridad 1 y 2 que aún no tienen backend
+## 8. Release v2 – Historias conectadas con el backend
 
-El front de estas 13 HU ya está hecho. Por ahora funcionan con datos guardados en el navegador (`localStorage`, por usuario). Falta construir el backend y cambiar cada gateway del front para que llame al API.
+Las 13 HU de prioridad 1 y 2 tienen backend y su gateway del front ya llama al API. El front ya no guarda datos de las HU en el navegador (`services/localStore.ts` se eliminó).
 
-Los endpoints marcados con * no están definidos en el backlog del proyecto; son una propuesta.
-
-### Prioridad 1 – Pendientes del v1
-
-| HU | Historia | Endpoints | Reglas clave | Gateway del front a conectar |
+| HU | Historia | Endpoints | Reglas clave | Gateway del front |
 |---|---|---|---|---|
-| **HU17** | Gestionar temas (**prioridad A**) | `PUT /api/temas/{id}`, `PATCH /api/temas/{id}/estado` | Editar estado, prioridad, fecha límite y notas. Un tema vencido es el que pasó su fecha y no está completado. | `catalogGateway.updateTopic` |
-| **HU18** | Eliminar temas | `DELETE /api/temas/{id}` | Publica `EventoTemaEliminado`, que cancela los repasos pendientes del tema. | `catalogGateway.deleteTopic` |
+| **HU04** | Gestionar perfil | `GET /api/perfil`, `PUT /api/perfil` | Cambiar correo o contraseña exige la contraseña actual (`CONTRASENA_ACTUAL_INCORRECTA`, 400). Correo único (`CORREO_NO_DISPONIBLE`, 409). Aplica `PoliticaContrasenaSegura`. | `authGateway.updateProfile` |
+| **HU08** | Registrar pausa | `POST /api/sesiones/{id}/pausas` | Solo con un Pomodoro activo. Motivo predefinido, texto libre (`PERSONALIZADO`) o `SIN_MOTIVO` ("Sin motivo especificado"). | `studyGateway.saveInterruption` |
 | **HU14** | Gestionar materias | `PUT /api/materias/{id}`, `PATCH /api/materias/{id}/archivar`, `PATCH /api/materias/{id}/reactivar` | Archivar oculta la materia pero conserva su historial. | `catalogGateway.updateSubject`, `setSubjectArchived` |
-| **HU15** | Eliminar materias | `DELETE /api/materias/{id}` | Borra en cascada sus temas y cancela sus repasos. | `catalogGateway.deleteSubject` |
-| **HU04** | Gestionar perfil | `GET /api/perfil`, `PUT /api/perfil` | Cambiar correo o contraseña exige la contraseña actual. Correo único. Aplica `PoliticaContrasenaSegura`. | `authGateway.updateProfile` |
-| **HU08** | Registrar pausa | `POST /api/sesiones/{id}/pausas` | Motivo predefinido, texto libre o `SIN_MOTIVO`. | `studyGateway.saveInterruption` |
-| **HU22** | Generar plan de estudio | `POST /api/planes/semana-actual` | Reparte los temas pendientes por prioridad y fecha límite, solo en días que no han pasado, sin cruces de horario y con los repasos de la semana. Sin materias ni temas devuelve un error. Se genera solo cada lunes. | `plannerGateway.generate`, `load` |
+| **HU15** | Eliminar materias | `DELETE /api/materias/{id}?confirmado=true` | Sin `confirmado` y con temas pendientes responde 409 `ELIMINACION_REQUIERE_CONFIRMACION`. Borra sus temas y publica `EventoTemaEliminado` por cada uno. | `catalogGateway.deleteSubject` |
+| **HU17** | Gestionar temas | `PUT /api/temas/{id}`, `PATCH /api/temas/{id}/estado` | Completar un tema publica `EventoTemaCompletado`. Vencido: pasó su fecha y no está completado. | `catalogGateway.updateTopic` |
+| **HU18** | Eliminar temas | `DELETE /api/temas/{id}` | `EventoTemaEliminado` cancela los repasos pendientes y quita el tema del plan. | `catalogGateway.deleteTopic` |
+| **HU19** | Progreso por materia | `GET /api/materias` | `progreso` (0 a 1), `temasVencidos`, `temasEnRiesgo`; por tema `vencido` y `enRiesgo` (vence en 7 días o menos). | El front usa estos valores (`subjectProgress`, `topicTiming`) |
+| **HU22** | Generar plan | `GET`/`POST /api/planes/semana-actual` | Reparte hasta 6 temas por prioridad, avance y fecha límite en los días que no han pasado, a la hora productiva del estudiante (o la de cada día por defecto), sin cruces, e incluye hasta 4 repasos de la semana. El `GET` lo genera solo los lunes. Sin temas: 409 `SIN_TEMAS_PARA_PLANIFICAR`. | `plannerGateway.load`, `generate` |
+| **HU23** | Gestionar plan | `PATCH /api/planes/semana-actual/sesiones/{id}` | `{ estado }` confirma (`PROGRAMADA`) o marca realizada; `{ fecha, hora }` reprograma. Un cruce responde 409 `CONFLICTO_HORARIO` con la otra sesión en `detalles`. | `plannerGateway.updateSession` |
+| **HU24** | Eliminar plan | `DELETE /api/planes/semana-actual/sesiones/{id}`, `DELETE /api/planes/semana-actual` | Quitar una sesión sin afectar las demás, o vaciar el plan (no se vuelve a generar solo esa semana). | `plannerGateway.deleteSession`, `clear` |
+| **HU27** | Programar repasos | `GET /api/repasos` | El primer repaso se crea al completar el tema por primera vez (evento). SM-2 detrás de `IAlgoritmoRepaso` (`AlgoritmoSM2`). | `reviewGateway.list` |
+| **HU30** | Calificar repaso | `POST /api/repasos/{id}/calificacion`, `PATCH /api/repasos/{id}/sin-calificar` | Escala de 1 a 5; con 1 o 2 el siguiente intervalo vuelve a 1 día. Sin calificar mantiene el intervalo y queda `PENDIENTE_CALIFICAR`. | `reviewGateway.rate`, `leaveUnrated` |
+| **HU32** | Tablero | `GET /api/tablero` | Concentración por sesión = 100 − 15 por pausa − 10 si no se completó. Tendencia semanal (por día) y mensual (4 semanas), materias críticas (menos de 35 % con 2 o más temas), planificado contra realizado y racha actual y máxima. | `analyticsGateway.getDashboard` |
 
-### Prioridad 2 – Núcleo del v2
-
-| HU | Historia | Endpoints* | Reglas clave | Gateway del front a conectar |
-|---|---|---|---|---|
-| **HU23** | Gestionar plan | `PATCH /api/planes/semana-actual/sesiones/{id}` | Confirmar una sesión (pasa a `PROGRAMADA`) o reprogramarla. Avisa si el nuevo horario se cruza con otra sesión, según su duración. | `plannerGateway.save` |
-| **HU24** | Eliminar plan | `DELETE /api/planes/semana-actual/sesiones/{id}`, `DELETE /api/planes/semana-actual` | Quitar una sesión sin afectar las demás, o borrar el plan completo. | `plannerGateway.save`, `clear` |
-| **HU27** | Programar repasos | `GET /api/repasos` (se crean por evento) | El primer repaso se programa solo la primera vez que se completa el tema. Algoritmo SM-2 (`IAlgoritmoRepaso`). | `reviewGateway.list`, `scheduleInitial`, `hasHistory`, `cancelPending` |
-| **HU30** | Calificar repaso | `POST /api/repasos/{id}/calificacion`, `PATCH /api/repasos/{id}/sin-calificar` | Escala de 1 a 5; con 1 o 2 se acorta el intervalo. Si no se califica, se mantiene el intervalo y queda pendiente. | `reviewGateway.rate`, `leaveUnrated` |
-| **HU19** | Progreso por materia | `GET /api/materias` (ya devuelve `progreso` de 0 a 1 y `vencido` por tema) | Falta el indicador de tema en riesgo: vence en 7 días o menos y no está completado. | Hoy el front calcula su propio progreso (`subjectProgress`, `topicTiming`); debe usar el del API |
-| **HU32** | Tablero | `GET /api/tablero` | Tendencia de concentración semanal y mensual, avance por materia (crítica si va por debajo del 35 % y tiene 2 o más temas), planificado contra real, y racha actual y máxima (reutilizar `RachaEstudio` y `RegistroSesion`). | `analyticsGateway.getDashboard`, `recordSession` |
-
-### Notas para conectar el front
-
-- Al conectar cada HU, borra su clave de `localStorage` y la capa local del gateway (`services/localStore.ts`): `catalogo-cambios`, `repasos`, `plan-semanal`, `plan-generado-automaticamente`, `pausas`, `sesiones-registradas`, `perfil:<id>` y `cuentas-conocidas`.
-- Orden sugerido (por dependencias): HU17 → HU18 → HU14/HU15 → HU04 → HU08 → HU19 → HU27 → HU30 → HU22 → HU23/HU24 → HU32.
-- Como en el resto del proyecto: una rama y un PR por HU (`feat/HU17-gestionar-temas`), con migración Flyway, dominio y servicio con pruebas, endpoint y conexión con el front.
+Migraciones nuevas: `V7__pausas_sesion.sql`, `V8__repasos.sql` y `V9__planes_semanales.sql`.

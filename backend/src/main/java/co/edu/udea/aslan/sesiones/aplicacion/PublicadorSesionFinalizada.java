@@ -21,6 +21,7 @@ class PublicadorSesionFinalizada implements IObservadorSesion {
     @Override
     public void alFinalizarSesion(RegistroSesion registro) {
         publicador.publicar(new EventoSesionFinalizada(registro.estudianteId(), registro.sesionId(),
+                registro.materiaId(), registro.temaId(),
                 Optional.ofNullable(registro.ambiente()).map(TipoSonido::name).orElse(null), registro.completada(),
                 registro.duracionEfectivaMin(), registro.fecha()));
     }

@@ -28,7 +28,7 @@ class ReglasArquitecturaTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"usuarios", "materias", "sesiones", "planificador", "ia"})
+    @ValueSource(strings = {"usuarios", "materias", "sesiones", "planificador", "tablero", "ia"})
     void acoplamientoRigidoOtrosModulosNoDependenDelDominioNiDeLaInfraestructuraDe(String modulo) {
         String paqueteModulo = RAIZ + "." + modulo;
         noClasses()

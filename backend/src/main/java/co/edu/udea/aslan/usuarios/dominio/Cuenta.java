@@ -13,8 +13,8 @@ public class Cuenta {
     static final Duration DURACION_BLOQUEO = Duration.ofMinutes(15);
 
     private final UUID estudianteId;
-    private final String correo;
-    private final String contrasenaHash;
+    private String correo;
+    private String contrasenaHash;
     private int intentosFallidos;
     private Instant bloqueadaHasta;
 
@@ -37,6 +37,14 @@ public class Cuenta {
 
     public boolean verificar(String contrasena, IServicioHash hasher) {
         return hasher.coincide(contrasena, contrasenaHash);
+    }
+
+    public void cambiarCorreo(String nuevoCorreo) {
+        correo = normalizarCorreo(nuevoCorreo);
+    }
+
+    public void cambiarContrasena(String nuevoHash) {
+        contrasenaHash = Objects.requireNonNull(nuevoHash);
     }
 
     public boolean estaBloqueada(Instant ahora) {

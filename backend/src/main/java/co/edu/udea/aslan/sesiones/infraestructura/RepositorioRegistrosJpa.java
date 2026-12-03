@@ -1,7 +1,7 @@
 package co.edu.udea.aslan.sesiones.infraestructura;
 
+import co.edu.udea.aslan.sesiones.dominio.IRegistroSesionRepositorio;
 import co.edu.udea.aslan.sesiones.dominio.RegistroSesion;
-import co.edu.udea.aslan.shared.dominio.IRepositorio;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-class RepositorioRegistrosJpa implements IRepositorio<RegistroSesion> {
+class RepositorioRegistrosJpa implements IRegistroSesionRepositorio {
 
     private final RegistroSesionJpaRepositorio jpa;
 
@@ -35,5 +35,10 @@ class RepositorioRegistrosJpa implements IRepositorio<RegistroSesion> {
     @Override
     public void eliminar(UUID id) {
         jpa.deleteById(id);
+    }
+
+    @Override
+    public List<RegistroSesion> listarPorEstudiante(UUID estudianteId) {
+        return jpa.findByEstudianteIdOrderByFechaAsc(estudianteId).stream().map(RegistroSesionEntidad::aDominio).toList();
     }
 }

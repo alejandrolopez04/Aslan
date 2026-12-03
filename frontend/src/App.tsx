@@ -45,10 +45,10 @@ import {
 import {
   plannerGateway,
   type PlanSession,
+  type PlanSessionChange,
   type WeeklyPlan,
 } from "./services/planner"
 import { reviewGateway, type Review } from "./services/reviews"
-import { setStorageOwner } from "./services/localStore"
 import {
   analyticsGateway,
   type ActivitySummary,
@@ -1302,7 +1302,7 @@ function HomeScreen({
   const [summaryExportOpen, setSummaryExportOpen] = useState(false)
 
   useEffect(() => {
-    analyticsGateway.getDashboard(user.id, subjects, plan).then(setData)
+    analyticsGateway.getDashboard(user.id).then(setData)
   }, [activityVersion, plan, subjects, user.id])
 
   if (!data)
@@ -2205,21 +2205,12 @@ function SubjectGlyph({ icon }: { icon: SubjectIcon }) {
 }
 
 function subjectProgress(subject: Subject) {
-  if (!subject.topics.length) return 0
-  return Math.round(
-    (subject.topics.filter((topic) => topic.status === "Completado").length /
-      subject.topics.length) *
-      100,
-  )
+  return subject.progress
 }
 
 function topicTiming(topic: Topic) {
-  if (!topic.dueDate || topic.status === "Completado") return null
-  const days = Math.ceil(
-    (new Date(`${topic.dueDate}T23:59:59`).getTime() - Date.now()) / 86_400_000,
-  )
-  if (days < 0) return "overdue"
-  if (days <= 7) return "risk"
+  if (topic.overdue) return "overdue"
+  if (topic.atRisk) return "risk"
   return null
 }
 
@@ -2975,7 +2966,7 @@ function SubjectsScreen({
   reviews: Review[]
   onRefresh: () => void
   onTopicCompleted: (subject: Subject, topic: Topic) => void
-  onTopicsDeleted: (topicIds: string[]) => Promise<void>
+  onTopicsDeleted: () => Promise<void>
   onBack: () => void
   onHome: () => void
   onReviews: () => void
@@ -3557,7 +3548,7 @@ function SubjectsScreen({
           onCancel={() => setDeleteSubject(null)}
           onConfirm={async () => {
             await catalogGateway.deleteSubject(deleteSubject.id)
-            await onTopicsDeleted(deleteSubject.topics.map((topic) => topic.id))
+            await onTopicsDeleted()
             setDeleteSubject(null)
             onSelect(null)
             refreshed(false)
@@ -3572,7 +3563,7 @@ function SubjectsScreen({
           onCancel={() => setDeleteTopic(null)}
           onConfirm={async () => {
             await catalogGateway.deleteTopic(selected.id, deleteTopic.id)
-            await onTopicsDeleted([deleteTopic.id])
+            await onTopicsDeleted()
             setDeleteTopic(null)
             refreshed(false)
           }}
@@ -4194,14 +4185,14 @@ function ReprogramDialog({
   session: PlanSession
   sessions: PlanSession[]
   onClose: () => void
-  onSave: (date: string, time: string) => void
+  onSave: (date: string, time: string) => Promise<void>
 }) {
   const [date, setDate] = useState(session.date)
   const [time, setTime] = useState(session.time)
   const [timeValid, setTimeValid] = useState(true)
   const [error, setError] = useState("")
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const normalizedTime = parseTimeInput(time)
     if (!date || !normalizedTime || !timeValid) {
@@ -4231,7 +4222,11 @@ function ReprogramDialog({
       )
       return
     }
-    onSave(date, normalizedTime)
+    try {
+      await onSave(date, normalizedTime)
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "No pudimos reprogramar la sesión.")
+    }
   }
 
   return (
@@ -4340,9 +4335,6 @@ function DeletePlanDialog({
 
 function WeeklyPlanScreen({
   user,
-  subjects,
-  reviews,
-  settings,
   plan,
   onPlanChange,
   onHome,
@@ -4355,9 +4347,6 @@ function WeeklyPlanScreen({
   onLogout,
 }: {
   user: User
-  subjects: Subject[]
-  reviews: Review[]
-  settings: StudySettings
   plan: WeeklyPlan | null
   onPlanChange: (plan: WeeklyPlan | null) => void
   onHome: () => void
@@ -4386,22 +4375,21 @@ function WeeklyPlanScreen({
 
   async function generate() {
     setGenerating(true)
-    const generated = await plannerGateway.generate(
-      subjects,
-      settings.pomodoroMinutes,
-      reviews,
-    )
-    setGenerating(false)
-    if (!generated) {
+    try {
+      onPlanChange(await plannerGateway.generate())
+    } catch (failure) {
       setNotice({
         type: "error",
         title: "Primero registra materias y temas",
         detail:
-          "Necesitas al menos un tema pendiente o en progreso para generar tu plan.",
+          failure instanceof Error
+            ? failure.message
+            : "Necesitas al menos un tema pendiente o en progreso para generar tu plan.",
       })
       return
+    } finally {
+      setGenerating(false)
     }
-    onPlanChange(generated)
     setNotice({
       type: "success",
       title: "Plan semanal generado",
@@ -4410,19 +4398,28 @@ function WeeklyPlanScreen({
     })
   }
 
-  async function updateSessions(sessions: PlanSession[]) {
-    if (!plan) return
-    const saved = await plannerGateway.save({ ...plan, sessions })
-    onPlanChange(saved)
+  function showFailure(failure: unknown) {
+    setNotice({
+      type: "error",
+      title: "No pudimos actualizar el plan",
+      detail: failure instanceof Error ? failure.message : "Inténtalo de nuevo.",
+    })
   }
 
-  function updateSession(id: string, changes: Partial<PlanSession>) {
-    if (!plan) return
-    updateSessions(
-      plan.sessions.map((session) =>
-        session.id === id ? { ...session, ...changes } : session,
-      ),
-    )
+  async function updateSession(id: string, change: PlanSessionChange) {
+    try {
+      onPlanChange(await plannerGateway.updateSession(id, change))
+    } catch (failure) {
+      showFailure(failure)
+    }
+  }
+
+  async function deleteSession(id: string) {
+    try {
+      onPlanChange(await plannerGateway.deleteSession(id))
+    } catch (failure) {
+      showFailure(failure)
+    }
   }
 
   async function exportPlan(format: "pdf" | "csv") {
@@ -4664,13 +4661,7 @@ function WeeklyPlanScreen({
                             <button
                               type="button"
                               className="danger-text"
-                              onClick={() =>
-                                updateSessions(
-                                  plan.sessions.filter(
-                                    (item) => item.id !== session.id,
-                                  ),
-                                )
-                              }
+                              onClick={() => deleteSession(session.id)}
                             >
                               Eliminar
                             </button>
@@ -4719,8 +4710,10 @@ function WeeklyPlanScreen({
           session={reprogramming}
           sessions={plan.sessions}
           onClose={() => setReprogramming(null)}
-          onSave={(date, time) => {
-            updateSession(reprogramming.id, { date, time })
+          onSave={async (date, time) => {
+            onPlanChange(
+              await plannerGateway.updateSession(reprogramming.id, { date, time }),
+            )
             setReprogramming(null)
           }}
         />
@@ -4729,8 +4722,13 @@ function WeeklyPlanScreen({
         <DeletePlanDialog
           sessionCount={plan.sessions.length}
           onCancel={() => setDeleteOpen(false)}
-          onConfirm={() => {
-            onPlanChange(null)
+          onConfirm={async () => {
+            try {
+              await plannerGateway.clear()
+              onPlanChange(null)
+            } catch (failure) {
+              showFailure(failure)
+            }
             setDeleteOpen(false)
           }}
         />
@@ -5811,31 +5809,15 @@ export default function App() {
   const [contextToastShown, setContextToastShown] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
 
-  const [planLoaded, setPlanLoaded] = useState(false)
-
   function startSession(loggedUser: User) {
-    setStorageOwner(loggedUser.id)
     setUser(loggedUser)
     setRoute("home")
   }
 
-  async function changePlan(plan: WeeklyPlan | null) {
-    if (plan) await plannerGateway.save(plan)
-    else await plannerGateway.clear()
-    setWeeklyPlan(plan)
-  }
-
-  async function handleTopicsDeleted(topicIds: string[]) {
-    await reviewGateway.cancelPending(topicIds)
+  // El backend ya canceló los repasos pendientes y quitó las sesiones del plan (HU18).
+  async function handleTopicsDeleted() {
     await refreshReviews()
-    if (weeklyPlan) {
-      const sessions = weeklyPlan.sessions.filter(
-        (session) =>
-          session.status === "Realizada" || !topicIds.includes(session.topicId),
-      )
-      if (sessions.length !== weeklyPlan.sessions.length)
-        await changePlan({ ...weeklyPlan, sessions })
-    }
+    setWeeklyPlan(await plannerGateway.load())
   }
 
   async function refreshCatalog() {
@@ -5892,12 +5874,7 @@ export default function App() {
   }, [user])
 
   useEffect(() => {
-    setPlanLoaded(false)
-    if (!user) return
-    plannerGateway.load().then((saved) => {
-      setWeeklyPlan(saved)
-      setPlanLoaded(true)
-    })
+    if (user) plannerGateway.load().then(setWeeklyPlan)
   }, [user])
 
   useEffect(() => {
@@ -5977,32 +5954,16 @@ export default function App() {
     setDueNotificationShown(true)
   }, [dueNotificationShown, reviewNotifications, reviews])
 
-  useEffect(() => {
-    if (
-      !user ||
-      !planLoaded ||
-      weeklyPlan ||
-      !subjects.length ||
-      !plannerGateway.shouldAutoGenerate()
+  // Al completar un tema por primera vez el backend programa su primer repaso (HU27).
+  async function scheduleTopicReview(_subject: Subject, topic: Topic) {
+    if (!user) return
+    const known = new Set(reviews.map((review) => review.id))
+    const updated = await reviewGateway.list(user.id)
+    setReviews(updated)
+    const review = updated.find(
+      (item) => item.topicId === topic.id && !known.has(item.id),
     )
-      return
-    plannerGateway.markAutoGenerated()
-    plannerGateway
-      .generate(subjects, settings.pomodoroMinutes, reviews)
-      .then((generated) => {
-        if (generated) changePlan(generated)
-      })
-  }, [planLoaded, reviews, settings.pomodoroMinutes, subjects, user, weeklyPlan])
-
-  async function scheduleTopicReview(subject: Subject, topic: Topic) {
-    if (await reviewGateway.hasHistory(topic.id)) return
-    const review = await reviewGateway.scheduleInitial({
-      subjectId: subject.id,
-      subjectName: subject.name,
-      topicId: topic.id,
-      topicName: topic.name,
-    })
-    await refreshReviews()
+    if (!review) return
     if (reviewNotifications) {
       setReviewNotification((current) => {
         const topics =
@@ -6057,7 +6018,6 @@ export default function App() {
   }
 
   function resetSession() {
-    setStorageOwner(null)
     setUser(null)
     setActiveSession(null)
     setSummary(null)
@@ -6193,11 +6153,8 @@ export default function App() {
       {route === "plan" && user && (
         <WeeklyPlanScreen
           user={user}
-          subjects={subjects}
-          reviews={reviews}
-          settings={settings}
           plan={weeklyPlan}
-          onPlanChange={changePlan}
+          onPlanChange={setWeeklyPlan}
           onHome={() => navigate("home")}
           onSubjects={() => navigate("subjects")}
           onReviews={() => navigate("reviews")}
@@ -6246,7 +6203,6 @@ export default function App() {
           onProfile={() => navigate("profile")}
           onLogout={requestLogout}
           onFinished={async (result) => {
-            await analyticsGateway.recordSession(user.id, result)
             setActivityVersion((current) => current + 1)
             setSummary(result)
             setActiveSession(null)

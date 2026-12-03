@@ -8,6 +8,8 @@ import co.edu.udea.aslan.materias.aplicacion.TemaConsultado;
 import co.edu.udea.aslan.sesiones.dominio.ConfirmacionRequeridaException;
 import co.edu.udea.aslan.sesiones.dominio.IObservadorSesion;
 import co.edu.udea.aslan.sesiones.dominio.ISesionEstudioRepositorio;
+import co.edu.udea.aslan.sesiones.dominio.MotivoPausa;
+import co.edu.udea.aslan.sesiones.dominio.Pausa;
 import co.edu.udea.aslan.sesiones.dominio.RegistroSesion;
 import co.edu.udea.aslan.sesiones.dominio.SeleccionIncompletaException;
 import co.edu.udea.aslan.sesiones.dominio.SesionEnCursoException;
@@ -84,6 +86,14 @@ public class ServicioSesionEstudio {
         accion.aplicar(sesion, transcurridoSeg, configuraciones.obtener(estudianteId), Instant.now(reloj));
         guardar(sesion);
         return sesion;
+    }
+
+    @Transactional
+    public Pausa registrarPausa(UUID estudianteId, UUID sesionId, MotivoPausa motivo, String textoLibre) {
+        SesionEstudio sesion = buscarSesion(estudianteId, sesionId);
+        Pausa pausa = sesion.registrarPausa(motivo, textoLibre, Instant.now(reloj));
+        sesiones.guardar(sesion);
+        return pausa;
     }
 
     @Transactional

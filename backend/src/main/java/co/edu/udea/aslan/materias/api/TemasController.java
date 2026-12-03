@@ -4,6 +4,7 @@ import co.edu.udea.aslan.materias.aplicacion.ServicioTemas;
 import co.edu.udea.aslan.shared.api.EstudianteActual;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -47,5 +48,11 @@ public class TemasController {
                                           @Valid @RequestBody SolicitudEstadoTemaDto solicitud) {
         return RespuestaTemaDto.desde(servicio.cambiarEstadoTema(estudianteId, temaId, solicitud.estado()),
                 LocalDate.now(reloj));
+    }
+
+    @DeleteMapping("/api/temas/{temaId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void eliminar(@EstudianteActual UUID estudianteId, @PathVariable UUID temaId) {
+        servicio.eliminarTema(estudianteId, temaId);
     }
 }
