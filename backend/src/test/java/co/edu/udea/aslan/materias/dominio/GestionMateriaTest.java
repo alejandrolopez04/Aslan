@@ -15,6 +15,35 @@ class GestionMateriaTest {
     private final Materia materia = Materia.crear(UUID.randomUUID(), "Física", "blue", "science");
 
     @Test
+    void hu14EditarMateriaCambiaNombreColorEIcono() {
+        materia.editar("  Física II ", "red", "book");
+
+        assertThat(materia.getNombre()).isEqualTo("Física II");
+        assertThat(materia.getColor()).isEqualTo("red");
+        assertThat(materia.getIcono()).isEqualTo("book");
+    }
+
+    @Test
+    void hu14EditarConNombreVacioNoSePermite() {
+        assertThatThrownBy(() -> materia.editar(" ", "red", "book"))
+                .isInstanceOf(NombreObligatorioException.class);
+        assertThat(materia.getNombre()).isEqualTo("Física");
+    }
+
+    @Test
+    void hu14ArchivarConservaLosTemasYReactivarLaDevuelve() {
+        materia.agregarTema(Tema.nuevo("Óptica", EstadoTema.COMPLETADO, Prioridad.ALTA, null, ""));
+
+        materia.archivar();
+        assertThat(materia.isArchivada()).isTrue();
+        assertThat(materia.getTemas()).hasSize(1);
+        assertThat(materia.calcularProgreso()).isEqualTo(1.0);
+
+        materia.reactivar();
+        assertThat(materia.isArchivada()).isFalse();
+    }
+
+    @Test
     void hu18EliminarTemaActualizaElProgreso() {
         Tema pendiente = Tema.nuevo("Óptica", EstadoTema.PENDIENTE, Prioridad.ALTA, null, "");
         materia.agregarTema(pendiente);

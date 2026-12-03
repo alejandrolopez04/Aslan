@@ -5,7 +5,10 @@ import co.edu.udea.aslan.shared.api.EstudianteActual;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -42,5 +45,22 @@ public class MateriasController {
                                      @Valid @RequestBody SolicitudMateriaDto solicitud) {
         return RespuestaMateriaDto.desde(servicio.crearMateria(estudianteId, solicitud.nombre(), solicitud.color(),
                 solicitud.icono(), solicitud.confirmarDuplicado()), LocalDate.now(reloj));
+    }
+
+    @PutMapping("/{materiaId}")
+    public RespuestaMateriaDto editar(@EstudianteActual UUID estudianteId, @PathVariable UUID materiaId,
+                                      @Valid @RequestBody SolicitudMateriaDto solicitud) {
+        return RespuestaMateriaDto.desde(servicio.editarMateria(estudianteId, materiaId, solicitud.nombre(),
+                solicitud.color(), solicitud.icono()), LocalDate.now(reloj));
+    }
+
+    @PatchMapping("/{materiaId}/archivar")
+    public RespuestaMateriaDto archivar(@EstudianteActual UUID estudianteId, @PathVariable UUID materiaId) {
+        return RespuestaMateriaDto.desde(servicio.archivarMateria(estudianteId, materiaId), LocalDate.now(reloj));
+    }
+
+    @PatchMapping("/{materiaId}/reactivar")
+    public RespuestaMateriaDto reactivar(@EstudianteActual UUID estudianteId, @PathVariable UUID materiaId) {
+        return RespuestaMateriaDto.desde(servicio.reactivarMateria(estudianteId, materiaId), LocalDate.now(reloj));
     }
 }

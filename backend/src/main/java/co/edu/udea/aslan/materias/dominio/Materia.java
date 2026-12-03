@@ -10,10 +10,10 @@ public class Materia {
 
     private final UUID id;
     private final UUID estudianteId;
-    private final String nombre;
-    private final String color;
-    private final String icono;
-    private final boolean archivada;
+    private String nombre;
+    private String color;
+    private String icono;
+    private boolean archivada;
     private final List<Tema> temas;
 
     public Materia(UUID id, UUID estudianteId, String nombre, String color, String icono, boolean archivada,
@@ -29,6 +29,20 @@ public class Materia {
 
     public static Materia crear(UUID estudianteId, String nombre, String color, String icono) {
         return new Materia(UUID.randomUUID(), estudianteId, nombre, color, icono, false, List.of());
+    }
+
+    public void editar(String nuevoNombre, String nuevoColor, String nuevoIcono) {
+        nombre = NombreObligatorio.validar(nuevoNombre, "Ingresa un nombre para la materia.");
+        color = Objects.requireNonNull(nuevoColor);
+        icono = Objects.requireNonNull(nuevoIcono);
+    }
+
+    public void archivar() {
+        archivada = true;
+    }
+
+    public void reactivar() {
+        archivada = false;
     }
 
     public void agregarTema(Tema tema) {
