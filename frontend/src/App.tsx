@@ -10,7 +10,7 @@ import {
 } from "react"
 // Lion icon by Icons8: https://icons8.com/icon/24970/lion
 // Source: https://icons8.com
-import lionIcon from "../lion-icon.png"
+import lionIcon from "./imports/lion-icon.svg"
 import checkIcon from "./imports/check.svg"
 import addIcon from "./imports/add.svg"
 import arrowBackIcon from "./imports/arrow-back.svg"
