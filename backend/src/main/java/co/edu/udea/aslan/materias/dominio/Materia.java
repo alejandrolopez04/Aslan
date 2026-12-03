@@ -1,5 +1,6 @@
 package co.edu.udea.aslan.materias.dominio;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -67,6 +68,14 @@ public class Materia {
             return 0;
         }
         return (double) temas.stream().filter(Tema::estaCompletado).count() / temas.size();
+    }
+
+    public long contarVencidos(LocalDate hoy) {
+        return temas.stream().filter(tema -> tema.estaVencido(hoy)).count();
+    }
+
+    public long contarEnRiesgo(LocalDate hoy) {
+        return temas.stream().filter(tema -> tema.estaEnRiesgo(hoy)).count();
     }
 
     public boolean perteneceA(UUID estudiante) {

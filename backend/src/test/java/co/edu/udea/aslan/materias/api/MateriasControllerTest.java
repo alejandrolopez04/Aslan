@@ -20,6 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -119,6 +120,24 @@ class MateriasControllerTest {
                 .andExpect(jsonPath("$[0].nombre").value("Física"))
                 .andExpect(jsonPath("$[0].progreso").value(1.0))
                 .andExpect(jsonPath("$[0].temas[0].nombre").value("Óptica"));
+    }
+
+    @Test
+    void hu19ListarIncluyeProgresoTemasVencidosYEnRiesgo() throws Exception {
+        Materia materia = Materia.crear(estudiante, "Física", "blue", "science");
+        materia.agregarTema(Tema.nuevo("Óptica", EstadoTema.PENDIENTE, Prioridad.ALTA,
+                LocalDate.of(2026, 11, 8), ""));
+        materia.agregarTema(Tema.nuevo("Ondas", EstadoTema.COMPLETADO, Prioridad.ALTA, null, ""));
+        materia.agregarTema(Tema.nuevo("Calor", EstadoTema.PENDIENTE, Prioridad.ALTA,
+                LocalDate.of(2026, 11, 1), ""));
+        when(servicio.listarMaterias(estudiante)).thenReturn(List.of(materia));
+
+        mockMvc.perform(get("/api/materias").header("Authorization", TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].temasVencidos").value(1))
+                .andExpect(jsonPath("$[0].temasEnRiesgo").value(1))
+                .andExpect(jsonPath("$[0].temas[0].enRiesgo").value(true))
+                .andExpect(jsonPath("$[0].temas[2].vencido").value(true));
     }
 
     @Test

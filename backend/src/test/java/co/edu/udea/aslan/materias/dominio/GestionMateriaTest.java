@@ -80,4 +80,26 @@ class GestionMateriaTest {
         assertThatThrownBy(() -> materia.eliminarTema(UUID.randomUUID()))
                 .isInstanceOf(TemaNoEncontradoException.class);
     }
+
+    @Test
+    void hu19CuentaTemasVencidosYEnRiesgo() {
+        materia.agregarTema(Tema.nuevo("Vencido", EstadoTema.PENDIENTE, Prioridad.ALTA, HOY.minusDays(1), ""));
+        materia.agregarTema(Tema.nuevo("En riesgo", EstadoTema.EN_PROGRESO, Prioridad.ALTA, HOY.plusDays(3), ""));
+        materia.agregarTema(Tema.nuevo("Lejano", EstadoTema.PENDIENTE, Prioridad.ALTA, HOY.plusDays(30), ""));
+        materia.agregarTema(Tema.nuevo("Hecho", EstadoTema.COMPLETADO, Prioridad.ALTA, HOY.minusDays(5), ""));
+
+        assertThat(materia.contarVencidos(HOY)).isEqualTo(1);
+        assertThat(materia.contarEnRiesgo(HOY)).isEqualTo(1);
+    }
+
+    @Test
+    void hu19ProgresoSeRecalculaAlCompletarUnTema() {
+        Tema tema = Tema.nuevo("Óptica", EstadoTema.PENDIENTE, Prioridad.ALTA, null, "");
+        materia.agregarTema(tema);
+        materia.agregarTema(Tema.nuevo("Ondas", EstadoTema.PENDIENTE, Prioridad.ALTA, null, ""));
+
+        materia.tema(tema.getId()).cambiarEstado(EstadoTema.COMPLETADO);
+
+        assertThat(materia.calcularProgreso()).isEqualTo(0.5);
+    }
 }

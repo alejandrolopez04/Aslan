@@ -53,4 +53,14 @@ class GestionTemaTest {
         tema.cambiarEstado(EstadoTema.COMPLETADO);
         assertThat(tema.estaVencido(HOY)).isFalse();
     }
+
+    @Test
+    void hu19TemaConFechaProximaYNoCompletadoEstaEnRiesgo() {
+        assertThat(Tema.nuevo("a", EstadoTema.PENDIENTE, null, HOY, "").estaEnRiesgo(HOY)).isTrue();
+        assertThat(Tema.nuevo("b", EstadoTema.PENDIENTE, null, HOY.plusDays(7), "").estaEnRiesgo(HOY)).isTrue();
+        assertThat(Tema.nuevo("c", EstadoTema.PENDIENTE, null, HOY.plusDays(8), "").estaEnRiesgo(HOY)).isFalse();
+        assertThat(Tema.nuevo("d", EstadoTema.PENDIENTE, null, HOY.minusDays(1), "").estaEnRiesgo(HOY)).isFalse();
+        assertThat(Tema.nuevo("e", EstadoTema.COMPLETADO, null, HOY.plusDays(2), "").estaEnRiesgo(HOY)).isFalse();
+        assertThat(Tema.nuevo("f", EstadoTema.PENDIENTE, null, null, "").estaEnRiesgo(HOY)).isFalse();
+    }
 }

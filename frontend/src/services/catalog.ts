@@ -14,6 +14,8 @@ export type Topic = {
   notes: string;
   mastery?: number;
   scheduledReviews: number;
+  overdue: boolean;
+  atRisk: boolean;
 };
 
 export type Subject = {
@@ -22,11 +24,12 @@ export type Subject = {
   color: SubjectColor;
   icon: SubjectIcon;
   archived: boolean;
+  progress: number;
   topics: Topic[];
 };
 
 export type SubjectInput = Pick<Subject, "name" | "color" | "icon">;
-export type TopicInput = Omit<Topic, "id" | "mastery" | "scheduledReviews">;
+export type TopicInput = Omit<Topic, "id" | "mastery" | "scheduledReviews" | "overdue" | "atRisk">;
 
 export interface CatalogGateway {
   listSubjects(userId: string): Promise<Subject[]>;
@@ -46,6 +49,8 @@ type ApiTopic = {
   estado: "PENDIENTE" | "EN_PROGRESO" | "COMPLETADO";
   prioridad: "BAJA" | "MEDIA" | "ALTA";
   fechaLimite: string | null;
+  vencido: boolean;
+  enRiesgo: boolean;
   notas: string;
 };
 
@@ -55,6 +60,7 @@ type ApiSubject = {
   color: SubjectColor;
   icono: SubjectIcon;
   archivada: boolean;
+  progreso: number;
   temas: ApiTopic[];
 };
 
@@ -78,6 +84,8 @@ function toTopic(topic: ApiTopic): Topic {
     dueDate: topic.fechaLimite ?? undefined,
     notes: topic.notas,
     scheduledReviews: 0,
+    overdue: topic.vencido,
+    atRisk: topic.enRiesgo,
   };
 }
 
@@ -88,6 +96,7 @@ function toSubject(subject: ApiSubject): Subject {
     color: subject.color,
     icon: subject.icono,
     archived: subject.archivada,
+    progress: Math.round(subject.progreso * 100),
     topics: subject.temas.map(toTopic),
   };
 }

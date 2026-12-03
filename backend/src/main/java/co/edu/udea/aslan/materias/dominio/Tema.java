@@ -1,11 +1,14 @@
 package co.edu.udea.aslan.materias.dominio;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
 public class Tema {
+
+    static final int DIAS_DE_RIESGO = 7;
 
     private final UUID id;
     private String nombre;
@@ -43,6 +46,11 @@ public class Tema {
 
     public boolean estaVencido(LocalDate hoy) {
         return fechaLimite != null && hoy.isAfter(fechaLimite) && !estaCompletado();
+    }
+
+    public boolean estaEnRiesgo(LocalDate hoy) {
+        return fechaLimite != null && !estaCompletado() && !hoy.isAfter(fechaLimite)
+                && ChronoUnit.DAYS.between(hoy, fechaLimite) <= DIAS_DE_RIESGO;
     }
 
     public boolean estaCompletado() {

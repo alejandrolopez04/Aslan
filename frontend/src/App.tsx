@@ -2205,21 +2205,12 @@ function SubjectGlyph({ icon }: { icon: SubjectIcon }) {
 }
 
 function subjectProgress(subject: Subject) {
-  if (!subject.topics.length) return 0
-  return Math.round(
-    (subject.topics.filter((topic) => topic.status === "Completado").length /
-      subject.topics.length) *
-      100,
-  )
+  return subject.progress
 }
 
 function topicTiming(topic: Topic) {
-  if (!topic.dueDate || topic.status === "Completado") return null
-  const days = Math.ceil(
-    (new Date(`${topic.dueDate}T23:59:59`).getTime() - Date.now()) / 86_400_000,
-  )
-  if (days < 0) return "overdue"
-  if (days <= 7) return "risk"
+  if (topic.overdue) return "overdue"
+  if (topic.atRisk) return "risk"
   return null
 }
 
