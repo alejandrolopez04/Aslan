@@ -38,8 +38,10 @@ import java.util.UUID;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -134,6 +136,18 @@ class PlanificadorControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("CONFLICTO_HORARIO"))
                 .andExpect(jsonPath("$.detalles.hora").value("18:00"));
+    }
+
+    @Test
+    void eliminarSesionYPlanCompleto() throws Exception {
+        UUID sesionId = UUID.randomUUID();
+        when(planes.eliminarSesion(estudiante, sesionId)).thenReturn(Optional.empty());
+
+        mockMvc.perform(delete("/api/planes/semana-actual/sesiones/{id}", sesionId).header("Authorization", TOKEN))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/planes/semana-actual").header("Authorization", TOKEN))
+                .andExpect(status().isNoContent());
+        verify(planes).eliminarPlan(estudiante);
     }
 
     @Test

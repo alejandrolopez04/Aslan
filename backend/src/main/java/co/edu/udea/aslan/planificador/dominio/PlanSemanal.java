@@ -59,6 +59,14 @@ public class PlanSemanal {
         sesion.reprogramar(fecha, hora);
     }
 
+    public void eliminarSesion(UUID sesionId) {
+        sesiones.remove(sesion(sesionId));
+    }
+
+    public void vaciar() {
+        sesiones.clear();
+    }
+
     public boolean quitarSesionesDelTema(UUID temaId) {
         return sesiones.removeIf(sesion -> sesion.esDelTema(temaId) && !sesion.estaRealizada());
     }

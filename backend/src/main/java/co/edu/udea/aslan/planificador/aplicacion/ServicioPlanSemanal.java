@@ -76,6 +76,21 @@ public class ServicioPlanSemanal {
         return consultado(plan);
     }
 
+    @Transactional
+    public Optional<PlanConsultado> eliminarSesion(UUID estudianteId, UUID sesionId) {
+        PlanSemanal plan = planActual(estudianteId);
+        plan.eliminarSesion(sesionId);
+        planes.guardar(plan);
+        return Optional.of(plan).filter(restante -> !restante.estaVacio()).map(this::consultado);
+    }
+
+    @Transactional
+    public void eliminarPlan(UUID estudianteId) {
+        PlanSemanal plan = planActual(estudianteId);
+        plan.vaciar();
+        planes.guardar(plan);
+    }
+
     private Optional<PlanSemanal> generar(UUID estudianteId, LocalDate hoy) {
         List<TemaPlanificable> temas = catalogo.listarTemas(estudianteId).stream()
                 .filter(tema -> !tema.materiaArchivada() && !tema.estaCompletado())

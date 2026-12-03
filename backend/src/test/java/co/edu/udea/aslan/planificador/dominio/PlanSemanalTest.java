@@ -88,6 +88,27 @@ class PlanSemanalTest {
     }
 
     @Test
+    void eliminarUnaSesionNoAfectaLasDemas() {
+        plan.eliminarSesion(sesionA.getId());
+
+        assertThat(plan.getSesiones()).containsExactly(sesionB);
+        assertThat(sesionB.getHora()).isEqualTo(LocalTime.of(19, 0));
+    }
+
+    @Test
+    void eliminarUnaSesionInexistenteFalla() {
+        assertThatThrownBy(() -> plan.eliminarSesion(UUID.randomUUID()))
+                .isInstanceOf(SesionPlanNoEncontradaException.class);
+    }
+
+    @Test
+    void vaciarBorraTodasLasSesionesDeLaSemana() {
+        plan.vaciar();
+
+        assertThat(plan.estaVacio()).isTrue();
+    }
+
+    @Test
     void quitarLasSesionesDeUnTemaConservaLasRealizadas() {
         plan.cambiarEstadoSesion(sesionA.getId(), EstadoSesionPlan.REALIZADA);
 

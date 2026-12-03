@@ -9,6 +9,7 @@ import co.edu.udea.aslan.planificador.dominio.GeneradorPlan;
 import co.edu.udea.aslan.planificador.dominio.IPlanRepositorio;
 import co.edu.udea.aslan.planificador.dominio.IRepasoRepositorio;
 import co.edu.udea.aslan.planificador.dominio.IntervaloRepaso;
+import co.edu.udea.aslan.planificador.dominio.PlanNoEncontradoException;
 import co.edu.udea.aslan.planificador.dominio.PlanSemanal;
 import co.edu.udea.aslan.planificador.dominio.Repaso;
 import co.edu.udea.aslan.planificador.dominio.SesionPlanificada;
@@ -152,6 +153,32 @@ class ServicioPlanSemanalTest {
         assertThat(sesion.getFecha()).isEqualTo(MIERCOLES.plusDays(2));
         assertThat(sesion.getHora()).isEqualTo(LocalTime.of(7, 30));
         verify(planes).guardar(plan);
+    }
+
+    @Test
+    void eliminarLaUltimaSesionDejaElPlanVacio() {
+        PlanSemanal plan = planConUnaSesion();
+
+        assertThat(servicio(MIERCOLES).eliminarSesion(estudiante, plan.getSesiones().get(0).getId())).isEmpty();
+        verify(planes).guardar(plan);
+    }
+
+    @Test
+    void eliminarElPlanCompletoBorraTodasSusSesiones() {
+        PlanSemanal plan = planConUnaSesion();
+
+        servicio(MIERCOLES).eliminarPlan(estudiante);
+
+        assertThat(plan.estaVacio()).isTrue();
+        verify(planes).guardar(plan);
+    }
+
+    @Test
+    void sinPlanNoHayNadaQueEliminar() {
+        when(planes.buscarPorSemana(estudiante, LUNES)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio(MIERCOLES).eliminarPlan(estudiante))
+                .isInstanceOf(PlanNoEncontradoException.class);
     }
 
     private PlanSemanal planConUnaSesion() {
