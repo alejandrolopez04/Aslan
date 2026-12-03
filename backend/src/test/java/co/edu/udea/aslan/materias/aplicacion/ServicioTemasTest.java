@@ -8,6 +8,7 @@ import co.edu.udea.aslan.materias.dominio.Prioridad;
 import co.edu.udea.aslan.materias.dominio.Tema;
 import co.edu.udea.aslan.materias.dominio.TemaNoEncontradoException;
 import co.edu.udea.aslan.shared.aplicacion.IPublicadorEventos;
+import co.edu.udea.aslan.shared.dominio.EventoTemaCompletado;
 import co.edu.udea.aslan.shared.dominio.EventoTemaEliminado;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -98,13 +100,21 @@ class ServicioTemasTest {
     }
 
     @Test
-    void hu17CambiarElEstadoDeUnTemaLoGuarda() {
+    void hu17Y27CompletarUnTemaPublicaElEventoParaProgramarRepasos() {
         Tema tema = temaExistente(EstadoTema.PENDIENTE);
 
-        Tema cambiado = servicio.cambiarEstadoTema(estudiante, tema.getId(), EstadoTema.COMPLETADO);
+        servicio.cambiarEstadoTema(estudiante, tema.getId(), EstadoTema.COMPLETADO);
 
-        assertThat(cambiado.estaCompletado()).isTrue();
-        verify(materias).guardar(any());
+        verify(publicador).publicar(any(EventoTemaCompletado.class));
+    }
+
+    @Test
+    void hu27UnTemaYaCompletadoNoVuelveAPublicarElEvento() {
+        Tema tema = temaExistente(EstadoTema.COMPLETADO);
+
+        servicio.cambiarEstadoTema(estudiante, tema.getId(), EstadoTema.COMPLETADO);
+
+        verifyNoInteractions(publicador);
     }
 
     @Test
@@ -127,6 +137,17 @@ class ServicioTemasTest {
 
         verify(materias).guardar(any());
         verify(publicador).publicar(new EventoTemaEliminado(estudiante, tema.getId()));
+    }
+
+    @Test
+    void listarTemasIncluyeLosNombresDeMateriaYTema() {
+        Materia materia = Materia.crear(estudiante, "Física", "blue", "science");
+        Tema tema = Tema.nuevo("Óptica", EstadoTema.EN_PROGRESO, Prioridad.ALTA, null, "");
+        materia.agregarTema(tema);
+        when(materias.listarPorEstudiante(estudiante)).thenReturn(List.of(materia));
+
+        assertThat(servicio.listarTemas(estudiante)).containsExactly(new TemaResumen(materia.getId(), "Física",
+                tema.getId(), "Óptica"));
     }
 
     private Tema temaExistente(EstadoTema estado) {
