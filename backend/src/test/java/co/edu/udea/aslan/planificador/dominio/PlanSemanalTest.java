@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PlanSemanalTest {
 
@@ -36,18 +37,63 @@ class PlanSemanalTest {
         assertThat(PlanSemanal.inicioDeSemana(LocalDate.of(2026, 12, 2))).isEqualTo(LUNES);
         assertThat(PlanSemanal.esDiaDeGeneracionAutomatica(LUNES)).isTrue();
         assertThat(PlanSemanal.esDiaDeGeneracionAutomatica(LUNES.plusDays(2))).isFalse();
+        assertThat(plan.finDeSemana()).isEqualTo(LocalDate.of(2026, 12, 6));
+    }
+
+    @Test
+    void confirmarSesionPropuestaLaMarcaComoProgramada() {
+        assertThat(sesionA.getEstado()).isEqualTo(EstadoSesionPlan.PROPUESTA);
+
+        plan.cambiarEstadoSesion(sesionA.getId(), EstadoSesionPlan.PROGRAMADA);
+
+        assertThat(sesionA.getEstado()).isEqualTo(EstadoSesionPlan.PROGRAMADA);
+    }
+
+    @Test
+    void unaSesionNoPuedeVolverAPropuesta() {
+        assertThatThrownBy(() -> plan.cambiarEstadoSesion(sesionA.getId(), EstadoSesionPlan.PROPUESTA))
+                .isInstanceOf(EstadoSesionNoPermitidoException.class);
+    }
+
+    @Test
+    void reprogramarActualizaElHorario() {
+        plan.reprogramarSesion(sesionA.getId(), LUNES.plusDays(3), LocalTime.of(9, 30));
+
+        assertThat(sesionA.getFecha()).isEqualTo(LUNES.plusDays(3));
+        assertThat(sesionA.getHora()).isEqualTo(LocalTime.of(9, 30));
+    }
+
+    @Test
+    void reprogramarSobreOtraSesionAdvierteDelConflictoSinCambiarNada() {
+        assertThatThrownBy(() -> plan.reprogramarSesion(sesionA.getId(), LUNES.plusDays(1), LocalTime.of(19, 15)))
+                .isInstanceOf(ConflictoHorarioException.class)
+                .hasMessageContaining("se cruza con otra sesión")
+                .satisfies(error -> assertThat(((ConflictoHorarioException) error).getDetalles())
+                        .containsEntry("sesionId", sesionB.getId().toString()));
+        assertThat(sesionA.getFecha()).isEqualTo(LUNES);
+        assertThat(sesionA.getHora()).isEqualTo(LocalTime.of(18, 0));
+    }
+
+    @Test
+    void reprogramarJustoAlTerminarOtraSesionNoEsConflicto() {
+        plan.reprogramarSesion(sesionA.getId(), LUNES.plusDays(1), LocalTime.of(19, 25));
+
+        assertThat(sesionA.getHora()).isEqualTo(LocalTime.of(19, 25));
+    }
+
+    @Test
+    void reprogramarFueraDeLaSemanaSeRechaza() {
+        assertThatThrownBy(() -> plan.reprogramarSesion(sesionA.getId(), LUNES.plusDays(7), LocalTime.NOON))
+                .isInstanceOf(FechaFueraDeSemanaException.class);
     }
 
     @Test
     void quitarLasSesionesDeUnTemaConservaLasRealizadas() {
-        SesionPlanificada realizada = new SesionPlanificada(UUID.randomUUID(), UUID.randomUUID(), temaA, LUNES,
-                LocalTime.of(18, 0), 25, TipoSesionPlan.ESTUDIO, EstadoSesionPlan.REALIZADA);
-        PlanSemanal conRealizada = new PlanSemanal(UUID.randomUUID(), UUID.randomUUID(), LUNES, Instant.now(),
-                List.of(realizada, sesionB));
+        plan.cambiarEstadoSesion(sesionA.getId(), EstadoSesionPlan.REALIZADA);
 
-        assertThat(conRealizada.quitarSesionesDelTema(temaA)).isFalse();
-        assertThat(conRealizada.quitarSesionesDelTema(temaB)).isTrue();
-        assertThat(conRealizada.getSesiones()).containsExactly(realizada);
+        assertThat(plan.quitarSesionesDelTema(temaA)).isFalse();
+        assertThat(plan.quitarSesionesDelTema(temaB)).isTrue();
+        assertThat(plan.getSesiones()).containsExactly(sesionA);
     }
 
     @Test

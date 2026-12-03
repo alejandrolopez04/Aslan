@@ -4,6 +4,7 @@ import co.edu.udea.aslan.materias.aplicacion.IConsultaCatalogo;
 import co.edu.udea.aslan.materias.aplicacion.TemaResumen;
 import co.edu.udea.aslan.planificador.dominio.ContextoPlan;
 import co.edu.udea.aslan.planificador.dominio.EstadoRepaso;
+import co.edu.udea.aslan.planificador.dominio.EstadoSesionPlan;
 import co.edu.udea.aslan.planificador.dominio.GeneradorPlan;
 import co.edu.udea.aslan.planificador.dominio.IPlanRepositorio;
 import co.edu.udea.aslan.planificador.dominio.IRepasoRepositorio;
@@ -136,6 +137,21 @@ class ServicioPlanSemanalTest {
 
         assertThat(consultado.plan().getId()).isEqualTo(anterior.getId());
         assertThat(consultado.plan().getSesiones()).isNotEmpty();
+    }
+
+    @Test
+    void confirmarYReprogramarUnaSesionGuardaElPlan() {
+        PlanSemanal plan = planConUnaSesion();
+        UUID sesionId = plan.getSesiones().get(0).getId();
+
+        PlanConsultado consultado = servicio(MIERCOLES).actualizarSesion(estudiante, sesionId,
+                new CambioSesionPlan(EstadoSesionPlan.PROGRAMADA, MIERCOLES.plusDays(2), LocalTime.of(7, 30)));
+
+        SesionPlanificada sesion = consultado.plan().getSesiones().get(0);
+        assertThat(sesion.getEstado()).isEqualTo(EstadoSesionPlan.PROGRAMADA);
+        assertThat(sesion.getFecha()).isEqualTo(MIERCOLES.plusDays(2));
+        assertThat(sesion.getHora()).isEqualTo(LocalTime.of(7, 30));
+        verify(planes).guardar(plan);
     }
 
     private PlanSemanal planConUnaSesion() {

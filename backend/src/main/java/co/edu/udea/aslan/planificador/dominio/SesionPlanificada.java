@@ -10,11 +10,11 @@ public class SesionPlanificada {
     private final UUID id;
     private final UUID materiaId;
     private final UUID temaId;
-    private final LocalDate fecha;
-    private final LocalTime hora;
+    private LocalDate fecha;
+    private LocalTime hora;
     private final int duracionMin;
     private final TipoSesionPlan tipo;
-    private final EstadoSesionPlan estado;
+    private EstadoSesionPlan estado;
 
     public SesionPlanificada(UUID id, UUID materiaId, UUID temaId, LocalDate fecha, LocalTime hora, int duracionMin,
                              TipoSesionPlan tipo, EstadoSesionPlan estado) {
@@ -32,6 +32,18 @@ public class SesionPlanificada {
                                       TipoSesionPlan tipo) {
         return new SesionPlanificada(UUID.randomUUID(), materiaId, temaId, fecha, hora, duracionMin, tipo,
                 EstadoSesionPlan.PROPUESTA);
+    }
+
+    void cambiarEstado(EstadoSesionPlan nuevoEstado) {
+        if (nuevoEstado == EstadoSesionPlan.PROPUESTA) {
+            throw new EstadoSesionNoPermitidoException();
+        }
+        estado = nuevoEstado;
+    }
+
+    void reprogramar(LocalDate nuevaFecha, LocalTime nuevaHora) {
+        fecha = Objects.requireNonNull(nuevaFecha);
+        hora = Objects.requireNonNull(nuevaHora);
     }
 
     boolean seCruzaCon(LocalDate otraFecha, LocalTime otraHora, int otraDuracionMin) {

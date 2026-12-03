@@ -1,5 +1,6 @@
 package co.edu.udea.aslan.planificador.api;
 
+import co.edu.udea.aslan.planificador.aplicacion.CambioSesionPlan;
 import co.edu.udea.aslan.planificador.aplicacion.NombresCatalogo;
 import co.edu.udea.aslan.planificador.aplicacion.PlanConsultado;
 import co.edu.udea.aslan.planificador.aplicacion.RepasoConsultado;
@@ -8,7 +9,9 @@ import co.edu.udea.aslan.planificador.aplicacion.ServicioPlanSemanal;
 import co.edu.udea.aslan.planificador.aplicacion.ServicioRepasos;
 import co.edu.udea.aslan.planificador.dominio.AlgoritmoSM2;
 import co.edu.udea.aslan.planificador.dominio.CalificacionInvalidaException;
+import co.edu.udea.aslan.planificador.dominio.ConflictoHorarioException;
 import co.edu.udea.aslan.planificador.dominio.ContextoPlan;
+import co.edu.udea.aslan.planificador.dominio.EstadoSesionPlan;
 import co.edu.udea.aslan.planificador.dominio.GeneradorPlan;
 import co.edu.udea.aslan.planificador.dominio.PlanSemanal;
 import co.edu.udea.aslan.planificador.dominio.Repaso;
@@ -102,6 +105,35 @@ class PlanificadorControllerTest {
 
         mockMvc.perform(get("/api/planes/semana-actual").header("Authorization", TOKEN))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void confirmarSesionLaDevuelveProgramada() throws Exception {
+        PlanSemanal plan = plan();
+        UUID sesionId = plan.getSesiones().get(0).getId();
+        when(planes.actualizarSesion(estudiante, sesionId,
+                new CambioSesionPlan(EstadoSesionPlan.PROGRAMADA, null, null))).thenAnswer(invocacion -> {
+                    plan.cambiarEstadoSesion(sesionId, EstadoSesionPlan.PROGRAMADA);
+                    return new PlanConsultado(plan, nombres);
+                });
+
+        enviar(patch("/api/planes/semana-actual/sesiones/{id}", sesionId), "{\"estado\":\"PROGRAMADA\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sesiones[0].estado").value("PROGRAMADA"));
+    }
+
+    @Test
+    void reprogramarConConflictoDevuelve409ConLaOtraSesion() throws Exception {
+        PlanSemanal plan = plan();
+        UUID sesionId = UUID.randomUUID();
+        when(planes.actualizarSesion(estudiante, sesionId, new CambioSesionPlan(null, MIERCOLES,
+                LocalTime.of(18, 10)))).thenThrow(new ConflictoHorarioException(plan.getSesiones().get(0)));
+
+        enviar(patch("/api/planes/semana-actual/sesiones/{id}", sesionId),
+                "{\"fecha\":\"2026-12-02\",\"hora\":\"18:10\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("CONFLICTO_HORARIO"))
+                .andExpect(jsonPath("$.detalles.hora").value("18:00"));
     }
 
     @Test

@@ -6,7 +6,10 @@ import co.edu.udea.aslan.shared.api.EstudianteActual;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,6 +36,12 @@ public class PlanesController {
     @ResponseStatus(HttpStatus.CREATED)
     public RespuestaPlanDto generar(@EstudianteActual UUID estudianteId) {
         return RespuestaPlanDto.desde(servicio.generarSemanaActual(estudianteId));
+    }
+
+    @PatchMapping("/sesiones/{sesionId}")
+    public RespuestaPlanDto actualizarSesion(@EstudianteActual UUID estudianteId, @PathVariable UUID sesionId,
+                                             @RequestBody SolicitudSesionPlanDto solicitud) {
+        return RespuestaPlanDto.desde(servicio.actualizarSesion(estudianteId, sesionId, solicitud.aCambio()));
     }
 
     private static ResponseEntity<RespuestaPlanDto> responder(Optional<PlanConsultado> plan) {

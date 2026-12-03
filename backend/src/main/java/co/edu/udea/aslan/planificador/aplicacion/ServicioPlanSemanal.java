@@ -6,6 +6,7 @@ import co.edu.udea.aslan.planificador.dominio.ContextoPlan;
 import co.edu.udea.aslan.planificador.dominio.GeneradorPlan;
 import co.edu.udea.aslan.planificador.dominio.IPlanRepositorio;
 import co.edu.udea.aslan.planificador.dominio.IRepasoRepositorio;
+import co.edu.udea.aslan.planificador.dominio.PlanNoEncontradoException;
 import co.edu.udea.aslan.planificador.dominio.PlanSemanal;
 import co.edu.udea.aslan.planificador.dominio.SinTemasParaPlanificarException;
 import co.edu.udea.aslan.planificador.dominio.TemaPlanificable;
@@ -62,6 +63,19 @@ public class ServicioPlanSemanal {
         return consultado(nuevo);
     }
 
+    @Transactional
+    public PlanConsultado actualizarSesion(UUID estudianteId, UUID sesionId, CambioSesionPlan cambio) {
+        PlanSemanal plan = planActual(estudianteId);
+        if (cambio.reprograma()) {
+            plan.reprogramarSesion(sesionId, cambio.fecha(), cambio.hora());
+        }
+        if (cambio.estado() != null) {
+            plan.cambiarEstadoSesion(sesionId, cambio.estado());
+        }
+        planes.guardar(plan);
+        return consultado(plan);
+    }
+
     private Optional<PlanSemanal> generar(UUID estudianteId, LocalDate hoy) {
         List<TemaPlanificable> temas = catalogo.listarTemas(estudianteId).stream()
                 .filter(tema -> !tema.materiaArchivada() && !tema.estaCompletado())
@@ -75,6 +89,11 @@ public class ServicioPlanSemanal {
     private static TemaPlanificable planificable(TemaResumen tema) {
         return new TemaPlanificable(tema.materiaId(), tema.temaId(), tema.prioridad(),
                 "EN_PROGRESO".equals(tema.estado()), tema.fechaLimite());
+    }
+
+    private PlanSemanal planActual(UUID estudianteId) {
+        return planes.buscarPorSemana(estudianteId, PlanSemanal.inicioDeSemana(LocalDate.now(reloj)))
+                .orElseThrow(PlanNoEncontradoException::new);
     }
 
     private PlanConsultado consultado(PlanSemanal plan) {
