@@ -46,4 +46,9 @@ class RepositorioMateriasJpa implements IMateriaRepositorio {
     public boolean existeNombre(UUID estudianteId, String nombre) {
         return jpa.existsByEstudianteIdAndNombreIgnoreCase(estudianteId, nombre);
     }
+
+    @Override
+    public Optional<Materia> buscarPorTema(UUID temaId) {
+        return jpa.findByTemas_Id(temaId).map(MateriaEntidad::aDominio);
+    }
 }

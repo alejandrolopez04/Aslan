@@ -5,7 +5,6 @@ import co.edu.udea.aslan.shared.api.EstudianteActual;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -43,13 +42,5 @@ public class MateriasController {
                                      @Valid @RequestBody SolicitudMateriaDto solicitud) {
         return RespuestaMateriaDto.desde(servicio.crearMateria(estudianteId, solicitud.nombre(), solicitud.color(),
                 solicitud.icono(), solicitud.confirmarDuplicado()), LocalDate.now(reloj));
-    }
-
-    @PostMapping("/{materiaId}/temas")
-    @ResponseStatus(HttpStatus.CREATED)
-    public RespuestaTemaDto crearTema(@EstudianteActual UUID estudianteId, @PathVariable UUID materiaId,
-                                      @RequestBody SolicitudTemaDto solicitud) {
-        return RespuestaTemaDto.desde(servicio.crearTema(estudianteId, materiaId, solicitud.aDatos()),
-                LocalDate.now(reloj));
     }
 }

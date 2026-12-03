@@ -1,4 +1,4 @@
-import { getJson, postJson, unwrap } from "./http";
+import { getJson, postJson, putJson, unwrap } from "./http";
 import { readOwned, writeOwned } from "./localStore";
 
 export type SubjectColor = "red" | "blue" | "green" | "amber" | "purple";
@@ -93,18 +93,16 @@ function toSubject(subject: ApiSubject): Subject {
   };
 }
 
-// HU14, HU15, HU17 y HU18 aún no tienen endpoint. Sus cambios se guardan en el navegador
+// HU14, HU15 y HU18 aún no tienen endpoint. Sus cambios se guardan en el navegador
 // y se aplican sobre lo que devuelve el API, para que no se pierdan al volver a consultar.
-type TopicEdit = Omit<TopicInput, "dueDate"> & { dueDate: string | null };
 type CatalogChanges = {
   subjects: Record<string, Partial<SubjectInput & { archived: boolean }>>;
-  topics: Record<string, TopicEdit>;
   deletedSubjects: string[];
   deletedTopics: string[];
 };
 
 const CHANGES_KEY = "catalogo-cambios";
-const emptyChanges = (): CatalogChanges => ({ subjects: {}, topics: {}, deletedSubjects: [], deletedTopics: [] });
+const emptyChanges = (): CatalogChanges => ({ subjects: {}, deletedSubjects: [], deletedTopics: [] });
 
 let subjects: Subject[] = [];
 
@@ -127,13 +125,18 @@ function applyChanges(fromApi: Subject[]): Subject[] {
     .map((subject) => ({
       ...subject,
       ...changes.subjects[subject.id],
-      topics: subject.topics
-        .filter((topic) => !deletedTopics.has(topic.id))
-        .map((topic) => {
-          const edit = changes.topics[topic.id];
-          return edit ? { ...topic, ...edit, dueDate: edit.dueDate ?? undefined } : topic;
-        }),
+      topics: subject.topics.filter((topic) => !deletedTopics.has(topic.id)),
     }));
+}
+
+function toApiTopic(input: TopicInput) {
+  return {
+    nombre: input.name,
+    estado: apiKey(STATUS, input.status),
+    prioridad: apiKey(PRIORITY, input.priority),
+    fechaLimite: input.dueDate || null,
+    notas: input.notes,
+  };
 }
 
 function findSubject(subjectId: string) {
@@ -216,31 +219,18 @@ export const catalogGateway: CatalogGateway = {
     });
   },
   async createTopic(subjectId, input) {
-    const topic = toTopic(unwrap(await postJson<ApiTopic>(`/api/materias/${subjectId}/temas`, {
-      nombre: input.name,
-      estado: apiKey(STATUS, input.status),
-      prioridad: apiKey(PRIORITY, input.priority),
-      fechaLimite: input.dueDate || null,
-      notas: input.notes,
-    })));
+    const topic = toTopic(unwrap(await postJson<ApiTopic>(`/api/materias/${subjectId}/temas`, toApiTopic(input))));
     findSubject(subjectId).topics.push(topic);
     return structuredClone(topic);
   },
-  async updateTopic(subjectId, topicId, input) {
-    const topic = findSubject(subjectId).topics.find((candidate) => candidate.id === topicId);
-    if (!topic) throw new Error("TOPIC_NOT_FOUND");
-    Object.assign(topic, input);
-    saveChanges((changes) => {
-      changes.topics[topicId] = { ...input, dueDate: input.dueDate ?? null };
-    });
-    return structuredClone(topic);
+  async updateTopic(_subjectId, topicId, input) {
+    return toTopic(unwrap(await putJson<ApiTopic>(`/api/temas/${topicId}`, toApiTopic(input))));
   },
   async deleteTopic(subjectId, topicId) {
     const subject = findSubject(subjectId);
     subject.topics = subject.topics.filter((topic) => topic.id !== topicId);
     saveChanges((changes) => {
       changes.deletedTopics.push(topicId);
-      delete changes.topics[topicId];
     });
   },
   async exportCatalog(items, format) {

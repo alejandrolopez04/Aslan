@@ -103,21 +103,6 @@ class MateriasControllerTest {
     }
 
     @Test
-    void crearTemaSinFechaLoMarcaSinVencimiento() throws Exception {
-        UUID materiaId = UUID.randomUUID();
-        Tema tema = Tema.nuevo("Óptica", EstadoTema.PENDIENTE, Prioridad.ALTA, null, "");
-        when(servicio.crearTema(eq(estudiante), eq(materiaId), any())).thenReturn(tema);
-
-        mockMvc.perform(post("/api/materias/{id}/temas", materiaId).header("Authorization", TOKEN)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"nombre\":\"Óptica\",\"estado\":\"PENDIENTE\",\"prioridad\":\"ALTA\"}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.sinVencimiento").value(true))
-                .andExpect(jsonPath("$.fechaLimite").doesNotExist())
-                .andExpect(jsonPath("$.vencido").value(false));
-    }
-
-    @Test
     void listarMuestraLasMateriasConSusTemas() throws Exception {
         Materia materia = Materia.crear(estudiante, "Física", "blue", "science");
         materia.agregarTema(Tema.nuevo("Óptica", EstadoTema.COMPLETADO, Prioridad.BAJA, null, ""));
