@@ -1,11 +1,19 @@
 package co.edu.udea.aslan.planificador.api;
 
+import co.edu.udea.aslan.planificador.aplicacion.NombresCatalogo;
+import co.edu.udea.aslan.planificador.aplicacion.PlanConsultado;
 import co.edu.udea.aslan.planificador.aplicacion.RepasoConsultado;
 import co.edu.udea.aslan.planificador.aplicacion.ResultadoCalificacion;
+import co.edu.udea.aslan.planificador.aplicacion.ServicioPlanSemanal;
 import co.edu.udea.aslan.planificador.aplicacion.ServicioRepasos;
 import co.edu.udea.aslan.planificador.dominio.AlgoritmoSM2;
 import co.edu.udea.aslan.planificador.dominio.CalificacionInvalidaException;
+import co.edu.udea.aslan.planificador.dominio.ContextoPlan;
+import co.edu.udea.aslan.planificador.dominio.GeneradorPlan;
+import co.edu.udea.aslan.planificador.dominio.PlanSemanal;
 import co.edu.udea.aslan.planificador.dominio.Repaso;
+import co.edu.udea.aslan.planificador.dominio.SinTemasParaPlanificarException;
+import co.edu.udea.aslan.planificador.dominio.TemaPlanificable;
 import co.edu.udea.aslan.shared.aplicacion.IValidadorAcceso;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,13 +25,17 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -31,7 +43,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(RepasosController.class)
+@WebMvcTest({PlanesController.class, RepasosController.class})
 class PlanificadorControllerTest {
 
     private static final LocalDate MIERCOLES = LocalDate.of(2026, 12, 2);
@@ -40,9 +52,13 @@ class PlanificadorControllerTest {
     private final UUID estudiante = UUID.randomUUID();
     private final UUID materia = UUID.randomUUID();
     private final UUID tema = UUID.randomUUID();
+    private final NombresCatalogo nombres = mock(NombresCatalogo.class);
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private ServicioPlanSemanal planes;
 
     @MockitoBean
     private ServicioRepasos repasos;
@@ -53,6 +69,39 @@ class PlanificadorControllerTest {
     @BeforeEach
     void autenticar() {
         when(validador.validarAcceso("token")).thenReturn(Optional.of(estudiante));
+        when(nombres.materia(materia)).thenReturn("Física");
+        when(nombres.tema(tema)).thenReturn("Óptica");
+    }
+
+    @Test
+    void generarDevuelveElPlanConNombres() throws Exception {
+        when(planes.generarSemanaActual(estudiante)).thenReturn(new PlanConsultado(plan(), nombres));
+
+        enviar(post("/api/planes/semana-actual"), "")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.inicioSemana").value("2026-11-30"))
+                .andExpect(jsonPath("$.sesiones[0].materia").value("Física"))
+                .andExpect(jsonPath("$.sesiones[0].tema").value("Óptica"))
+                .andExpect(jsonPath("$.sesiones[0].hora").value("18:00"))
+                .andExpect(jsonPath("$.sesiones[0].estado").value("PROPUESTA"))
+                .andExpect(jsonPath("$.sesiones[0].tipo").value("ESTUDIO"));
+    }
+
+    @Test
+    void sinMateriasNiTemasDevuelve409ConElMensaje() throws Exception {
+        when(planes.generarSemanaActual(estudiante)).thenThrow(new SinTemasParaPlanificarException());
+
+        enviar(post("/api/planes/semana-actual"), "")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("SIN_TEMAS_PARA_PLANIFICAR"));
+    }
+
+    @Test
+    void sinPlanDevuelve204() throws Exception {
+        when(planes.consultarSemanaActual(estudiante)).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/api/planes/semana-actual").header("Authorization", TOKEN))
+                .andExpect(status().isNoContent());
     }
 
     @Test
@@ -105,6 +154,13 @@ class PlanificadorControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].tema").value("Óptica"))
                 .andExpect(jsonPath("$[0].factorFacilidad").value(2.5));
+        verifyNoInteractions(planes);
+    }
+
+    private PlanSemanal plan() {
+        return new GeneradorPlan().generar(new ContextoPlan(estudiante, MIERCOLES, Instant.now(), 25,
+                LocalTime.of(18, 0)), List.of(new TemaPlanificable(materia, tema, "ALTA", false, null)), List.of())
+                .orElseThrow();
     }
 
     private ResultActions enviar(MockHttpServletRequestBuilder peticion, String json) throws Exception {

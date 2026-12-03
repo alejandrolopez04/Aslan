@@ -74,4 +74,14 @@ class RepasoTest {
         assertThat(primero.getFechaProgramada()).isEqualTo(HOY.plusDays(1));
         assertThat(primero.estaPendiente()).isTrue();
     }
+
+    @Test
+    void venceHastaSoloConsideraRepasosPendientes() {
+        assertThat(primero.venceHasta(HOY)).isFalse();
+        assertThat(primero.venceHasta(HOY.plusDays(1))).isTrue();
+
+        primero.calificar(5, HOY.plusDays(1), algoritmo);
+
+        assertThat(primero.venceHasta(HOY.plusDays(1))).isFalse();
+    }
 }

@@ -73,7 +73,8 @@ public class ServicioTemas implements IConsultaTemas, IConsultaCatalogo {
     public List<TemaResumen> listarTemas(UUID estudianteId) {
         return materias.listarPorEstudiante(estudianteId).stream()
                 .flatMap(materia -> materia.getTemas().stream().map(tema -> new TemaResumen(materia.getId(),
-                        materia.getNombre(), tema.getId(), tema.getNombre())))
+                        materia.getNombre(), materia.isArchivada(), tema.getId(), tema.getNombre(),
+                        tema.getEstado().name(), tema.getPrioridad().name(), tema.getFechaLimite().orElse(null))))
                 .toList();
     }
 

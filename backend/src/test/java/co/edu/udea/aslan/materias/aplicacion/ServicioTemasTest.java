@@ -140,14 +140,15 @@ class ServicioTemasTest {
     }
 
     @Test
-    void listarTemasIncluyeLosNombresDeMateriaYTema() {
+    void listarTemasIncluyeDatosParaElPlanificador() {
         Materia materia = Materia.crear(estudiante, "Física", "blue", "science");
-        Tema tema = Tema.nuevo("Óptica", EstadoTema.EN_PROGRESO, Prioridad.ALTA, null, "");
+        LocalDate limite = LocalDate.of(2026, 12, 20);
+        Tema tema = Tema.nuevo("Óptica", EstadoTema.EN_PROGRESO, Prioridad.ALTA, limite, "");
         materia.agregarTema(tema);
         when(materias.listarPorEstudiante(estudiante)).thenReturn(List.of(materia));
 
         assertThat(servicio.listarTemas(estudiante)).containsExactly(new TemaResumen(materia.getId(), "Física",
-                tema.getId(), "Óptica"));
+                false, tema.getId(), "Óptica", "EN_PROGRESO", "ALTA", limite));
     }
 
     private Tema temaExistente(EstadoTema estado) {

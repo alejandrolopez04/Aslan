@@ -62,6 +62,10 @@ public class Repaso {
         return estado != EstadoRepaso.COMPLETADO;
     }
 
+    public boolean venceHasta(LocalDate dia) {
+        return estaPendiente() && !fechaProgramada.isAfter(dia);
+    }
+
     public boolean perteneceA(UUID estudiante) {
         return estudianteId.equals(estudiante);
     }

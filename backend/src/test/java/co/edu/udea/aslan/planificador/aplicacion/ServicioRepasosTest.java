@@ -56,8 +56,8 @@ class ServicioRepasosTest {
     void preparar() {
         servicio = new ServicioRepasos(repasos, new AlgoritmoSM2(), catalogo,
                 Clock.fixed(Instant.parse("2026-12-02T15:00:00Z"), ZoneOffset.UTC));
-        when(catalogo.listarTemas(estudiante)).thenReturn(List.of(new TemaResumen(materia, "Física", tema,
-                "Óptica")));
+        when(catalogo.listarTemas(estudiante)).thenReturn(List.of(new TemaResumen(materia, "Física", false, tema,
+                "Óptica", "COMPLETADO", "ALTA", null)));
     }
 
     @Test
